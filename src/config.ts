@@ -56,6 +56,8 @@ export const SMS_DEFAULT_MESSAGE = 'Emergency. I cannot speak on a call. Please 
 export const MOCK_LATENCY_MS = 700;
 /** Number of placeholder blocks in the loading skeleton. */
 export const SKELETON_BLOCKS = 3;
+/** Pause in typing before stored guidance is looked up. */
+export const REFLEX_DELAY_MS = 200;
 /** Delay that lets screen readers re-announce an identical live-region message. */
 export const ANNOUNCE_DELAY_MS = 50;
 /** Bytes in one megabyte, for size messages. */

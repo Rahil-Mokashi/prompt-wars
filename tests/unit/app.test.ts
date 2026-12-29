@@ -44,7 +44,12 @@ function makeDeps(): PipelineDeps {
   return {
     extract: vi.fn(() => Promise.resolve({ extraction, model: 'm', usedSafeFallback: false })),
     verify: vi.fn((e: Extraction) =>
-      Promise.resolve({ ...runRules(e), method: 'guidance' as const, checkCompleted: true }),
+      Promise.resolve({
+        ...runRules(e),
+        method: 'guidance' as const,
+        reflex: [],
+        checkCompleted: true,
+      }),
     ),
     prepareFile: vi.fn((file: File) => Promise.resolve({ mimeType: file.type, data: 'QQ==' })),
     now: () => times.shift() ?? 0,
@@ -57,7 +62,7 @@ describe('runPipeline', () => {
     const out = await runPipeline('help', [], deps);
     expect(out.extractMs).toBe(300);
     expect(out.verifyMs).toBe(250);
-    expect(deps.verify).toHaveBeenCalledWith(out.extracted.extraction);
+    expect(deps.verify).toHaveBeenCalledWith(out.extracted.extraction, 'help');
     expect(out.result.method).toBe('guidance');
   });
 

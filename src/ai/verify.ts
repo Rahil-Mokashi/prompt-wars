@@ -1,4 +1,5 @@
 import { GROUNDING_ENABLED, MODEL_CHAIN } from '../config';
+import { findConcepts, reflexTopics } from '../domain/reflex/reflex';
 import { applyVerdicts, needsGuidanceCheck, runRules } from '../domain/verifier';
 import type {
   Extraction,
@@ -82,16 +83,19 @@ async function guidanceCheck(actions: VerifiedAction[]): Promise<GuidanceVerdict
  * advice (first aid and monitoring) are checked against curated guidance. Google Search grounding is tried at most once per session,
  * on the first model only; `method` is "web" only when grounding actually ran.
  * @param extraction - validated extraction
+ * @param rawText - what the person typed, for the escalation rules and stored guidance
  * @returns actions with status, reasons and sources, plus how they were checked
  */
-export async function verify(extraction: Extraction): Promise<VerifiedResult> {
-  const rules = runRules(extraction);
+export async function verify(extraction: Extraction, rawText = ''): Promise<VerifiedResult> {
+  const rules = runRules(extraction, rawText);
+  const reflex = reflexTopics(findConcepts(rawText));
   const advice = rules.actions.filter(needsGuidanceCheck);
   if (advice.length === 0) {
     return {
       extraction: rules.extraction,
       actions: rules.actions,
       flags: rules.flags,
+      reflex,
       method: 'guidance',
       checkCompleted: true,
     };
@@ -107,6 +111,7 @@ export async function verify(extraction: Extraction): Promise<VerifiedResult> {
     extraction: rules.extraction,
     actions: applyVerdicts(rules.actions, outcome.verdicts, outcome.sources),
     flags: rules.flags,
+    reflex,
     method: outcome.method,
     checkCompleted: outcome.verdicts !== null,
   };

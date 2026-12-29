@@ -1,3 +1,5 @@
+import type { ReflexTopic } from './reflex/reflex';
+
 /** Severity levels, most severe first. */
 export const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
 export type Severity = (typeof SEVERITIES)[number];
@@ -96,6 +98,8 @@ export interface VerifiedResult {
   actions: VerifiedAction[];
   flags: RiskFlag[];
   method: VerificationMethod;
+  /** Stored guidance for what the person's own words mentioned. No AI is involved. */
+  reflex: ReflexTopic[];
   /** False when the guidance check was needed but did not run or returned nothing usable. */
   checkCompleted: boolean;
 }

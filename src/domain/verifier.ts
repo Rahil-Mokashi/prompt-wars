@@ -55,10 +55,11 @@ function callAction(): Action {
  * Deterministic layer of Verify. Rules only escalate: they raise severity, add a
  * call action and mark actions for human check. They never remove a safety action.
  * @param extraction - validated model extraction
+ * @param rawText - what the person typed, read by the escalation rules
  * @returns the extraction with escalated severity, plus per-action status and reasons
  */
-export function runRules(extraction: Extraction): RuleCheck {
-  const { severity, flags } = applyRiskFlags(extraction);
+export function runRules(extraction: Extraction, rawText = ''): RuleCheck {
+  const { severity, flags } = applyRiskFlags(extraction, rawText);
   const escalated: Extraction = { ...extraction, severity };
 
   const actions: Action[] = [...extraction.actions];

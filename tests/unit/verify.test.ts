@@ -108,6 +108,14 @@ describe('verify', () => {
     expect(result.flags.length).toBeGreaterThan(0);
   });
 
+  it('reads the raw text: escalates and returns stored topics the model left out', async () => {
+    handler = (params) => (params.tools ? Promise.reject(status(429)) : reply(verdictsJson));
+    const { verify } = await load();
+    const result = await verify(makeExtraction(), 'sir par chot, warfarin leta hai');
+    expect(result.extraction.severity).toBe('critical');
+    expect(result.reflex.map((topic) => topic.ruleId)).toEqual(['head-injury']);
+  });
+
   it('uses canned verdicts and makes no Gemini call in mock mode', async () => {
     const { verify } = await load(true);
     const result = await verify(makeExtraction());

@@ -4,7 +4,7 @@ import type { Extraction, VerifiedResult } from '../domain/types';
 /** Everything the pipeline needs from the outside, so it can run without network or DOM. */
 export interface PipelineDeps {
   extract: (input: ExtractInput) => Promise<ExtractOutput>;
-  verify: (extraction: Extraction) => Promise<VerifiedResult>;
+  verify: (extraction: Extraction, rawText: string) => Promise<VerifiedResult>;
   prepareFile: (file: File) => Promise<InputFile>;
   /** Monotonic clock in milliseconds. */
   now: () => number;
@@ -43,7 +43,7 @@ export async function runPipeline(
   const t0 = deps.now();
   const extracted = await deps.extract({ text, files: prepared });
   const t1 = deps.now();
-  const result = await deps.verify(extracted.extraction);
+  const result = await deps.verify(extracted.extraction, text);
   const t2 = deps.now();
   return { extracted, result, extractMs: t1 - t0, verifyMs: t2 - t1 };
 }

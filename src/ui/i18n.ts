@@ -14,6 +14,13 @@ export const STRINGS = {
   aiWording: 'AI wording',
   aiConflict: 'The AI said something different. Do not rely on it',
   needsCheck: 'Needs human check',
+  reflexTitle: 'While you type',
+  reflexNote: 'Stored first steps for the words you used. No AI is involved.',
+  reflexReady: 'First steps are shown below.',
+  reflexKept: 'The AI check did not finish. The stored first steps stay below.',
+  mentioned: (label: string): string => `You mentioned: ${label}. If this is happening now:`,
+  reflexCall: (label: string): string =>
+    `You mentioned: ${label}. If this is happening now, call 112.`,
   copy: 'Copy',
   copied: 'Copied to clipboard.',
   alertCopied: 'Copied. Paste it in a message to someone you trust.',

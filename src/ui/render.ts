@@ -10,7 +10,8 @@ export interface ResultMeta {
   verifyMs: number;
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(
+/** Creates an element with optional text and class. Text is always set with textContent. */
+export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   text?: string,
   className?: string,
@@ -159,9 +160,10 @@ function actionRow(card: ActionCard, handlers: CardHandlers): HTMLElement | null
  * @param card - the action card
  * @param handlers - copy and read-aloud callbacks
  */
-function renderCard(card: ActionCard, handlers: CardHandlers): HTMLLIElement {
+export function renderCard(card: ActionCard, handlers: CardHandlers): HTMLLIElement {
   const item = el('li', undefined, 'card');
   const parts = [
+    card.mentioned ? el('p', STRINGS.mentioned(card.mentioned), 'mentioned') : null,
     el('h3', card.title),
     el('p', card.detail),
     ...statusLines(card),

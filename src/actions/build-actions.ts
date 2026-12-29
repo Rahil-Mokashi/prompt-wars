@@ -1,5 +1,6 @@
 import { AMBULANCE_NUMBER, EMERGENCY_NUMBER } from '../config';
 import { findRule } from '../domain/guidance';
+import { CONCEPT_INFO, type ReflexTopic } from '../domain/reflex/reflex';
 import type { Source, VerifiedAction, VerifiedResult, VerifyStatus } from '../domain/types';
 import { needsGuidanceCheck } from '../domain/verifier';
 import { buildErSummary } from './er-summary';
@@ -28,6 +29,8 @@ export interface ActionCard {
   sourceNote?: string;
   /** Stored guidance rule whose passage is the main text. */
   ruleId?: string;
+  /** What the person mentioned, when their own words led to this card instead of the AI. */
+  mentioned?: string;
   /** Model wordings, always secondary to the stored passage. */
   modelWordings: ModelWording[];
   href?: string;
@@ -103,6 +106,42 @@ function mergeByRule(cards: ActionCard[]): ActionCard[] {
 }
 
 /**
+ * Card for stored guidance found from the person's own words, without AI.
+ * @param topic - topic from the reflex layer
+ */
+export function reflexCard(topic: ReflexTopic): ActionCard | null {
+  const rule = findRule(topic.ruleId);
+  if (!rule) return null;
+  return {
+    kind: 'info',
+    title: rule.topic,
+    detail: rule.rule,
+    status: rule.sourceStatus === 'confirmed' ? 'source_match' : 'guidance_match',
+    reasons: [],
+    sources: rule.sources.slice(),
+    sourceNote: rule.sourceNote,
+    ruleId: rule.id,
+    mentioned: CONCEPT_INFO[topic.concept].label,
+    modelWordings: [],
+    speakable: true,
+  };
+}
+
+/**
+ * Orders the advice: stored guidance for what the person said is happening comes first, then the
+ * AI's other steps, then topics the person mentioned only to rule out.
+ */
+function adviceCards({ actions, reflex }: VerifiedResult): ActionCard[] {
+  const fromText = (negated: boolean): ActionCard[] =>
+    reflex
+      .filter((topic) => topic.negated === negated)
+      .map(reflexCard)
+      .filter((card) => card !== null);
+  const fromModel = actions.filter(needsGuidanceCheck).map(adviceCard);
+  return mergeByRule([...fromText(false), ...fromModel, ...fromText(true)]);
+}
+
+/**
  * Turns verified output into the tappable cards the UI renders. Call 112 is always first, and
  * call, map and share cards always use fixed app text.
  * @param result - output of the Verify step
@@ -122,7 +161,7 @@ export function buildActionCards(result: VerifiedResult): ActionCard[] {
       callCard(AMBULANCE_NUMBER, `Call ${AMBULANCE_NUMBER} (ambulance)`, 'Ask for an ambulance.'),
     );
   }
-  cards.push(...mergeByRule(actions.filter(needsGuidanceCheck).map(adviceCard)));
+  cards.push(...adviceCards(result));
   if (actions.some((action) => action.type === 'navigate')) {
     cards.push(
       fixedCard({

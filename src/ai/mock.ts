@@ -53,3 +53,15 @@ export const MOCK_VERDICTS: GuidanceVerdict[] = [
   { id: 'a1', verdict: 'supported', ruleId: 'head-injury' },
   { id: 'a2', verdict: 'supported', ruleId: 'bleeding' },
 ];
+
+/** Put this in the text in mock mode to see what a failed model call looks like. */
+const FAIL_MARKER = '[mock-fail]';
+
+/**
+ * Dev-only stand-in for the Extract call.
+ * @param text - user text; the fail marker makes the call throw
+ */
+export function mockExtraction(text: string): Extraction {
+  if (text.includes(FAIL_MARKER)) throw new Error('Mock failure requested.');
+  return MOCK_EXTRACTION;
+}

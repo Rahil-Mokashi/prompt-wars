@@ -47,9 +47,9 @@ function buildParts(input: ExtractInput): Part[] {
  */
 export async function extract(input: ExtractInput): Promise<ExtractOutput> {
   if (USE_MOCK) {
-    const { MOCK_EXTRACTION } = await import('./mock');
+    const { mockExtraction } = await import('./mock');
     await new Promise((resolve) => setTimeout(resolve, MOCK_LATENCY_MS));
-    return { extraction: MOCK_EXTRACTION, model: 'mock', usedSafeFallback: false };
+    return { extraction: mockExtraction(input.text), model: 'mock', usedSafeFallback: false };
   }
 
   const { value, model } = await runWithFallback(

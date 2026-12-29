@@ -8,7 +8,7 @@ import { makeExtraction } from './fixtures';
 
 function resultFor(overrides: Partial<Extraction> = {}) {
   const rules = runRules(makeExtraction(overrides));
-  return { ...rules, method: 'guidance' as const, checkCompleted: true };
+  return { ...rules, method: 'guidance' as const, reflex: [], checkCompleted: true };
 }
 
 describe('links', () => {
@@ -80,7 +80,13 @@ describe('buildActionCards', () => {
       { id: 'a1', verdict: 'supported', ruleId: 'burns' },
       { id: 'a2', verdict: 'not_supported', ruleId: 'burns' },
     ]);
-    const cards = buildActionCards({ ...rules, actions, method: 'guidance', checkCompleted: true });
+    const cards = buildActionCards({
+      ...rules,
+      actions,
+      method: 'guidance',
+      reflex: [],
+      checkCompleted: true,
+    });
     const burns = cards.filter((card) => card.ruleId === 'burns');
     expect(burns).toHaveLength(1);
     expect(burns[0]?.status).toBe('needs_human_check');

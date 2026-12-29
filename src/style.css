@@ -228,7 +228,8 @@ input[type='file'] {
 }
 
 .meta,
-.sources {
+.sources,
+.mentioned {
   color: var(--muted);
   font-size: 0.95rem;
 }
