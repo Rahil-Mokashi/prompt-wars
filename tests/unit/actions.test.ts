@@ -3,12 +3,12 @@ import { buildActionCards } from '../../src/actions/build-actions';
 import { buildErSummary } from '../../src/actions/er-summary';
 import { hospitalMapsLink, telLink } from '../../src/actions/links';
 import type { Extraction } from '../../src/domain/types';
-import { runRules } from '../../src/domain/verifier';
+import { applyVerdicts, runRules } from '../../src/domain/verifier';
 import { makeExtraction } from './fixtures';
 
 function resultFor(overrides: Partial<Extraction> = {}) {
   const rules = runRules(makeExtraction(overrides));
-  return { ...rules, method: 'guidance' as const };
+  return { ...rules, method: 'guidance' as const, checkCompleted: true };
 }
 
 describe('links', () => {
@@ -61,6 +61,30 @@ describe('buildActionCards', () => {
     );
     expect(cards.find((c) => c.kind === 'link')?.href).toContain('google.com/maps');
     expect(cards.find((c) => c.kind === 'copy')?.copyText).toContain('EMERGENCY HANDOFF');
+  });
+  it('writes the Call 112 text itself, never from the model', () => {
+    const call = { priority: 1, type: 'call' as const, title: 'X', instruction: 'Call 999.' };
+    const [card] = buildActionCards(resultFor({ actions: [call] }));
+    expect(card?.detail).toBe('National emergency number. Say where you are and what happened.');
+    expect(card?.status).toBeUndefined();
+  });
+  it('merges steps covered by one rule and keeps every wording and warning', () => {
+    const step = (title: string) => ({
+      priority: 1,
+      type: 'first_aid' as const,
+      title,
+      instruction: '.',
+    });
+    const rules = runRules(makeExtraction({ actions: [step('One'), step('Two')] }));
+    const actions = applyVerdicts(rules.actions, [
+      { id: 'a1', verdict: 'supported', ruleId: 'burns' },
+      { id: 'a2', verdict: 'not_supported', ruleId: 'burns' },
+    ]);
+    const cards = buildActionCards({ ...rules, actions, method: 'guidance', checkCompleted: true });
+    const burns = cards.filter((card) => card.ruleId === 'burns');
+    expect(burns).toHaveLength(1);
+    expect(burns[0]?.status).toBe('needs_human_check');
+    expect(burns[0]?.modelWordings.map((w) => w.conflicts)).toEqual([false, true]);
   });
   it('always offers a copy-summary card', () => {
     expect(buildActionCards(resultFor()).some((c) => c.kind === 'copy')).toBe(true);

@@ -29,31 +29,47 @@ export function extractionInstruction(pack: PackId = 'medical'): string {
 }
 
 /**
+ * Removes the data delimiters from untrusted text. Repeats until nothing changes, because removing
+ * a tag can join the pieces around it into a new one.
+ * @param text - untrusted text
+ */
+function stripDelimiters(text: string): string {
+  let current = text;
+  let previous: string;
+  do {
+    previous = current;
+    current = previous.replace(/<\s*\/?\s*user_content[^>]*>/gi, '');
+  } while (current !== previous);
+  return current;
+}
+
+/**
  * Wraps user text in delimiters so it is treated as data.
  * @param text - what the user typed
  */
 export function wrapUserContent(text: string): string {
-  const safe = text.replace(/<\/?user_content>/gi, '');
-  return `<user_content>\n${safe}\n</user_content>`;
+  return `<user_content>\n${stripDelimiters(text)}\n</user_content>`;
 }
 
 /**
- * Prompt for the guidance check: each first-aid action is compared with the curated rules.
- * @param actions - first-aid actions that need a check
+ * Prompt for the guidance check: each action that gives advice is compared with the curated rules.
+ * Action text came from a model that read untrusted input, so it is encoded as JSON lines and
+ * wrapped like user text: it can neither close the data block nor fake another list entry.
+ * @param actions - actions that need a check
  */
 export function guidancePrompt(actions: VerifiedAction[]): string {
   const rules = GUIDANCE.map((r) => `- ${r.id}: ${r.topic}. ${r.rule}`).join('\n');
   const list = actions
-    .map((a) => `- priority ${a.priority}: ${a.title}. ${a.instruction}`)
+    .map(({ id, title, instruction }) => JSON.stringify({ id, title, instruction }))
     .join('\n');
   return [
     'Check each action below against the safety guidance rules. For each action return its ' +
-      'priority, a verdict and the id of the matching rule (or null).',
+      'id exactly as given, one verdict and the id of the matching rule (or null).',
     'supported: a rule covers this topic and the action agrees with it.',
     'not_supported: a rule covers this topic and the action contradicts or goes beyond it.',
     'not_covered: no rule covers this topic.',
     INJECTION_GUARD,
     `Guidance rules:\n${rules}`,
-    `<user_content>\n${list}\n</user_content>`,
+    wrapUserContent(list),
   ].join('\n\n');
 }

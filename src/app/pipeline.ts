@@ -19,6 +19,15 @@ export interface PipelineOutput {
 }
 
 /**
+ * Whether a result may be reused for the same text. A result whose extraction fell back, or whose
+ * guidance check did not finish, must be tried again instead of being repeated for the session.
+ * @param output - pipeline output
+ */
+export function isCacheable(output: PipelineOutput): boolean {
+  return !output.extracted.usedSafeFallback && output.result.checkCompleted;
+}
+
+/**
  * Runs Extract then Verify, timing each call. File preparation is not counted in the latency.
  * @param text - user text
  * @param files - validated files

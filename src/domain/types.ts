@@ -39,18 +39,32 @@ export interface Extraction {
   actions: Action[];
 }
 
-/** Whether an action passed Verify or needs a person to check it. */
-export type VerifyStatus = 'verified' | 'needs_human_check';
+/**
+ * What Verify established about an action.
+ * - `unchecked`: nobody has compared it with anything yet (the starting state).
+ * - `source_match`: agrees with a stored rule whose key point was confirmed in an official document.
+ * - `guidance_match`: agrees with a stored rule whose source page is not confirmed yet.
+ * - `needs_human_check`: contradicts the guidance, is not covered, or could not be checked.
+ */
+export type VerifyStatus = 'unchecked' | 'source_match' | 'guidance_match' | 'needs_human_check';
 
-/** An official source backing an action. */
+/** An official document backing an action, or a page found by web grounding. */
 export interface Source {
   name: string;
   url: string;
+  /** Page label, such as "p. 16", when it is known. */
+  page?: string;
 }
 
 /** An action plus the result of the Verify step. */
 export interface VerifiedAction extends Action {
+  /** Assigned by the app after parsing, so verdicts never depend on model-supplied numbers. */
+  id: string;
   status: VerifyStatus;
+  /** The stored guidance rule this action was compared with, if there is one. */
+  ruleId: string | null;
+  /** The guidance check's verdict, or null when there was no usable one. */
+  verdict: GuidanceVerdictKind | null;
   reasons: string[];
   sources: Source[];
 }
@@ -67,7 +81,8 @@ export type GuidanceVerdictKind = (typeof VERDICT_KINDS)[number];
 
 /** The guidance check's verdict for one action. */
 export interface GuidanceVerdict {
-  priority: number;
+  /** Id the app gave the action. */
+  id: string;
   verdict: GuidanceVerdictKind;
   ruleId: string | null;
 }
@@ -81,4 +96,6 @@ export interface VerifiedResult {
   actions: VerifiedAction[];
   flags: RiskFlag[];
   method: VerificationMethod;
+  /** False when the guidance check was needed but did not run or returned nothing usable. */
+  checkCompleted: boolean;
 }

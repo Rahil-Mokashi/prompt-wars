@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { alertSomeone, copyToClipboard, type AlertNavigator } from '../../src/app/alert';
-import { runPipeline, type PipelineDeps } from '../../src/app/pipeline';
+import { isCacheable, runPipeline, type PipelineDeps } from '../../src/app/pipeline';
 import { ResultCache } from '../../src/app/result-cache';
 import type { Extraction } from '../../src/domain/types';
 import { runRules } from '../../src/domain/verifier';
@@ -44,7 +44,7 @@ function makeDeps(): PipelineDeps {
   return {
     extract: vi.fn(() => Promise.resolve({ extraction, model: 'm', usedSafeFallback: false })),
     verify: vi.fn((e: Extraction) =>
-      Promise.resolve({ ...runRules(e), method: 'guidance' as const }),
+      Promise.resolve({ ...runRules(e), method: 'guidance' as const, checkCompleted: true }),
     ),
     prepareFile: vi.fn((file: File) => Promise.resolve({ mimeType: file.type, data: 'QQ==' })),
     now: () => times.shift() ?? 0,
@@ -70,6 +70,14 @@ describe('runPipeline', () => {
       text: '',
       files: [{ mimeType: 'application/pdf', data: 'QQ==' }],
     });
+  });
+
+  it('only allows reuse of results that were fully extracted and checked', async () => {
+    const out = await runPipeline('help', [], makeDeps());
+    expect(isCacheable(out)).toBe(true);
+    expect(isCacheable({ ...out, result: { ...out.result, checkCompleted: false } })).toBe(false);
+    const fallback = { ...out.extracted, usedSafeFallback: true };
+    expect(isCacheable({ ...out, extracted: fallback })).toBe(false);
   });
 
   it('propagates extract failures', async () => {

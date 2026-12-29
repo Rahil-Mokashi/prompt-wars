@@ -47,12 +47,12 @@ describe('parseExtraction', () => {
 describe('parseVerdicts', () => {
   it('accepts valid verdicts', () => {
     const text = JSON.stringify({
-      verdicts: [{ priority: 1, verdict: 'supported', ruleId: 'bleeding' }],
+      verdicts: [{ id: 'a1', verdict: 'supported', ruleId: 'bleeding' }],
     });
     expect(parseVerdicts(text)).toHaveLength(1);
   });
   it('rejects an unknown verdict', () => {
-    const text = JSON.stringify({ verdicts: [{ priority: 1, verdict: 'maybe', ruleId: null }] });
+    const text = JSON.stringify({ verdicts: [{ id: 'a1', verdict: 'maybe', ruleId: null }] });
     expect(parseVerdicts(text)).toBeNull();
   });
   it('rejects malformed JSON and missing verdicts', () => {

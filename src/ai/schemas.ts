@@ -72,11 +72,11 @@ export const VERDICT_SCHEMA: SchemaRequest = {
       items: {
         type: 'object',
         properties: {
-          priority: { type: 'integer' },
+          id: STR,
           verdict: { type: 'string', enum: [...VERDICT_KINDS] },
           ruleId: { type: 'string', nullable: true },
         },
-        required: ['priority', 'verdict', 'ruleId'],
+        required: ['id', 'verdict', 'ruleId'],
       },
     },
   },
@@ -222,15 +222,15 @@ export function parseVerdicts(text: string): GuidanceVerdict[] | null {
   const verdicts: GuidanceVerdict[] = [];
   for (const item of raw.verdicts) {
     if (!isObject(item)) return null;
-    const { priority, verdict, ruleId } = item;
+    const { id, verdict, ruleId } = item;
     if (
-      typeof priority !== 'number' ||
+      typeof id !== 'string' ||
       !oneOf(VERDICT_KINDS, verdict) ||
       (ruleId !== null && typeof ruleId !== 'string')
     ) {
       return null;
     }
-    verdicts.push({ priority, verdict, ruleId });
+    verdicts.push({ id, verdict, ruleId });
   }
   return verdicts;
 }

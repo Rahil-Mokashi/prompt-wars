@@ -50,6 +50,6 @@ export const MOCK_EXTRACTION: Extraction = {
 
 /** Dev-only canned guidance verdicts matching MOCK_EXTRACTION. */
 export const MOCK_VERDICTS: GuidanceVerdict[] = [
-  { priority: 1, verdict: 'supported', ruleId: 'head-injury' },
-  { priority: 2, verdict: 'supported', ruleId: 'bleeding' },
+  { id: 'a1', verdict: 'supported', ruleId: 'head-injury' },
+  { id: 'a2', verdict: 'supported', ruleId: 'bleeding' },
 ];

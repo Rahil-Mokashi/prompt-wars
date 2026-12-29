@@ -16,7 +16,7 @@ vi.mock('firebase/ai', () => ({ getGenerativeModel }));
 vi.mock('../../src/firebase', () => ({ getAiClient: () => ({}) }));
 
 const verdictsJson = JSON.stringify({
-  verdicts: [{ priority: 1, verdict: 'supported', ruleId: 'bleeding' }],
+  verdicts: [{ id: 'a1', verdict: 'supported', ruleId: 'burns' }],
 });
 
 const reply = (text: string, chunks: unknown[] = []) =>
@@ -47,11 +47,11 @@ beforeEach(() => getGenerativeModel.mockClear());
 afterEach(() => vi.unstubAllEnvs());
 
 describe('verify', () => {
-  it('makes no model call when there are no first-aid actions', async () => {
+  it('makes no model call when no action gives advice', async () => {
     const { verify } = await load();
     const result = await verify(
       makeExtraction({
-        actions: [{ priority: 1, type: 'monitor', title: 'Watch', instruction: 'Watch.' }],
+        actions: [{ priority: 1, type: 'navigate', title: 'Go', instruction: 'Go.' }],
       }),
     );
     expect(getGenerativeModel).not.toHaveBeenCalled();
@@ -64,7 +64,7 @@ describe('verify', () => {
     const { verify } = await load();
     const result = await verify(makeExtraction());
     expect(result.method).toBe('web');
-    expect(result.actions[0]?.status).toBe('verified');
+    expect(result.actions[0]?.status).toBe('source_match');
     expect(result.actions[0]?.sources.map((s) => s.url)).toContain('https://example.org/a');
   });
 
@@ -90,6 +90,7 @@ describe('verify', () => {
     const { verify } = await load();
     const result = await verify(makeExtraction());
     expect(result.method).toBe('guidance');
+    expect(result.checkCompleted).toBe(false);
     expect(result.actions[0]?.status).toBe('needs_human_check');
   });
 
@@ -131,6 +132,6 @@ describe('verify with grounding disabled (the default)', () => {
     const result = await verify(makeExtraction());
     expect(groundingCalls()).toBe(0);
     expect(result.method).toBe('guidance');
-    expect(result.actions[0]?.status).toBe('verified');
+    expect(result.actions[0]?.status).toBe('source_match');
   });
 });

@@ -1,5 +1,5 @@
 import { GROUNDING_ENABLED, MODEL_CHAIN } from '../config';
-import { applyVerdicts, runRules } from '../domain/verifier';
+import { applyVerdicts, needsGuidanceCheck, runRules } from '../domain/verifier';
 import type {
   Extraction,
   GuidanceVerdict,
@@ -34,7 +34,7 @@ async function tryGrounding(actions: VerifiedAction[]): Promise<CheckOutcome | n
   if (groundingState === 'unavailable') return null;
   try {
     const model = createModel({ model: MODEL_CHAIN[0] ?? '', tools: [{ googleSearch: {} }] });
-    const prompt = `${guidancePrompt(actions)}\n\nUse Google Search to confirm. Reply with JSON only: {"verdicts":[{"priority":1,"verdict":"supported","ruleId":null}]}`;
+    const prompt = `${guidancePrompt(actions)}\n\nUse Google Search to confirm. Reply with JSON only: {"verdicts":[{"id":"a1","verdict":"supported","ruleId":null}]}`;
     const result = await model.generateContent(prompt);
     const verdicts = parseVerdicts(result.response.text());
     if (!verdicts) throw new Error('Grounded answer was not valid JSON.');
@@ -78,27 +78,28 @@ async function guidanceCheck(actions: VerifiedAction[]): Promise<GuidanceVerdict
 }
 
 /**
- * Verify step. Layer 1: deterministic rules (escalate-only). Layer 2: first-aid actions are
- * checked against curated guidance. Google Search grounding is tried at most once per session,
+ * Verify step. Layer 1: deterministic rules (escalate-only). Layer 2: actions that give
+ * advice (first aid and monitoring) are checked against curated guidance. Google Search grounding is tried at most once per session,
  * on the first model only; `method` is "web" only when grounding actually ran.
  * @param extraction - validated extraction
  * @returns actions with status, reasons and sources, plus how they were checked
  */
 export async function verify(extraction: Extraction): Promise<VerifiedResult> {
   const rules = runRules(extraction);
-  const firstAid = rules.actions.filter((a) => a.type === 'first_aid');
-  if (firstAid.length === 0) {
+  const advice = rules.actions.filter(needsGuidanceCheck);
+  if (advice.length === 0) {
     return {
       extraction: rules.extraction,
       actions: rules.actions,
       flags: rules.flags,
       method: 'guidance',
+      checkCompleted: true,
     };
   }
 
-  const grounded = USE_MOCK || !GROUNDING_ENABLED ? null : await tryGrounding(firstAid);
+  const grounded = USE_MOCK || !GROUNDING_ENABLED ? null : await tryGrounding(advice);
   const outcome: CheckOutcome = grounded ?? {
-    verdicts: await guidanceCheck(firstAid),
+    verdicts: await guidanceCheck(advice),
     method: 'guidance',
     sources: [],
   };
@@ -107,5 +108,6 @@ export async function verify(extraction: Extraction): Promise<VerifiedResult> {
     actions: applyVerdicts(rules.actions, outcome.verdicts, outcome.sources),
     flags: rules.flags,
     method: outcome.method,
+    checkCompleted: outcome.verdicts !== null,
   };
 }

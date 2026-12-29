@@ -211,11 +211,12 @@ input[type='file'] {
   font-weight: 700;
 }
 
+.status-unchecked,
 .status-needs_human_check {
   color: #8a3b00;
 }
 
-.status-verified {
+.status-source_match {
   color: #1b5e20;
 }
 

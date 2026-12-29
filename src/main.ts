@@ -5,7 +5,7 @@ import { extract } from './ai/extract';
 import { AllModelsFailedError } from './ai/model-fallback';
 import { verify } from './ai/verify';
 import { alertSomeone, copyToClipboard } from './app/alert';
-import { runPipeline } from './app/pipeline';
+import { isCacheable, runPipeline } from './app/pipeline';
 import { ResultCache } from './app/result-cache';
 import { CACHE_MAX_ENTRIES, EMERGENCY_NUMBER, SMS_DEFAULT_MESSAGE } from './config';
 import type { VerifiedResult } from './domain/types';
@@ -94,14 +94,15 @@ function show(entry: CachedAnalysis, extractMs: number, verifyMs: number): void 
 
 /** Runs the pipeline on fresh input, caches text-only results and renders them. */
 async function analyseFresh(text: string, files: File[], cacheKey: string | null): Promise<void> {
-  const { extracted, result, extractMs, verifyMs } = await runPipeline(text, files, pipelineDeps);
+  const output = await runPipeline(text, files, pipelineDeps);
+  const { extracted, result, extractMs, verifyMs } = output;
   if (import.meta.env.DEV) {
     console.info(
       `[latency] extract ${Math.round(extractMs)} ms, verify ${Math.round(verifyMs)} ms`,
     );
   }
   const entry = { result, model: extracted.model };
-  if (cacheKey && !extracted.usedSafeFallback) cache.set(cacheKey, entry);
+  if (cacheKey && isCacheable(output)) cache.set(cacheKey, entry);
   show(entry, extractMs, verifyMs);
   if (extracted.usedSafeFallback) errorRegion.textContent = STRINGS.safeFallback;
 }

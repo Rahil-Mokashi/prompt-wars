@@ -62,20 +62,25 @@ flowchart LR
 1. **Rules** (`src/domain/risk-flags.ts`, `src/domain/verifier.ts`) are plain TypeScript. They may only
    escalate: raise severity, add "Call 112", or mark an action as needing a human check. They never lower
    severity or remove a safety action.
-2. **Guidance check** (`src/ai/verify.ts`): first-aid actions are compared with 10 curated rules in
-   `src/domain/guidance.ts`, written in our own words, each linked to the official site of WHO, Indian
-   Red Cross, NDMA or MoHFW. Verdicts: supported, not_supported, not_covered.
+2. **Guidance check** (`src/ai/verify.ts`): every action that gives advice (first aid and monitoring) is
+   compared with 10 stored rules in `src/domain/guidance.ts`. The app gives each action its own id, and an
+   action with no verdict, or two, is marked for human check. The main text on a card is the stored passage,
+   with the AI wording below it.
 3. **Grounding** is switched off (`GROUNDING_ENABLED = false` in `src/config.ts`) because Google Search
    grounding is blocked on the free tier. The code path and its tests are kept; when enabled it is tried once
    per session on the first model only, and a block (429/401/403) is remembered. The UI says "Web verified" only if grounding ran; otherwise
    "Checked against built-in guidance".
 
-Every action shows `Verified` or `Needs human check`, with reasons and sources.
+A card says "Matches [document, page]" only when its rule's key point was confirmed in that document. Today
+that is burns, snakebite and CPR; the source note on the card says exactly which point was confirmed. The
+other rules show "From our built-in guidance. Source page not confirmed yet". The comparison used page
+summaries of the documents, so a person still has to re-open each page. Call, map and share cards use fixed
+text written by the app and carry no badge.
 
 ## Security, accessibility, efficiency, testing
 
 - **Security:** see `SECURITY.md`. CSP and four other headers are set once each in `firebase.json`.
-- **Accessibility:** ERSS 112 accepts SMS, so users who can't speak can text it (source: [Kerala Police ERSS page](https://wayanad.keralapolice.gov.in/page/erss)); the always-visible "Can't speak on a call?" section offers a prefilled "Text 112" link and an "Alert someone you trust" share button. Lighthouse accessibility 100; the Playwright test runs axe (WCAG 2.2 AA tags) and
+- **Accessibility:** the always-visible "Can't speak on a call?" section offers a prefilled "Text 112" link and an "Alert someone you trust" share button. Texting 112 is documented by [Kerala Police](https://wayanad.keralapolice.gov.in/page/erss); we have not confirmed it for every state, and the page says so. Lighthouse accessibility 100; the Playwright test runs axe (WCAG 2.2 AA tags) and
   asserts zero violations.
 - **Efficiency:** one extraction call; verification only on first-aid actions; images downscaled to 1600px
   JPEG 0.8; identical text input is cached; the mock code is not in the production bundle.

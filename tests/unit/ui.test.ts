@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildActionCards } from '../../src/actions/build-actions';
-import { runRules } from '../../src/domain/verifier';
+import { applyVerdicts, runRules } from '../../src/domain/verifier';
 import { announce, focusResults } from '../../src/ui/a11y';
 import { STRINGS } from '../../src/ui/i18n';
 import { clearBusy, renderResult, renderSkeleton } from '../../src/ui/render';
@@ -10,7 +10,7 @@ import { makeExtraction } from './fixtures';
 const meta = { model: 'test-model', extractMs: 1500, verifyMs: 250 };
 
 function resultFor(overrides = {}, method: 'web' | 'guidance' = 'guidance'): VerifiedResult {
-  return { ...runRules(makeExtraction(overrides)), method };
+  return { ...runRules(makeExtraction(overrides)), method, checkCompleted: true };
 }
 
 function render(result: VerifiedResult) {
@@ -36,6 +36,51 @@ describe('renderResult', () => {
     expect(guidance).not.toContain(STRINGS.webVerified);
   });
 
+  it('does not claim a guidance check that did not run', () => {
+    const { container } = render({ ...resultFor(), checkCompleted: false });
+    expect(container.textContent).toContain(STRINGS.checkNotRun);
+    expect(container.textContent).not.toContain(STRINGS.guidanceChecked);
+  });
+
+  it('shows the stored passage first and the conflicting AI wording as a warning', () => {
+    const rules = runRules(
+      makeExtraction({
+        actions: [
+          { priority: 1, type: 'first_aid', title: 'Tie it', instruction: 'Tie a tourniquet.' },
+        ],
+      }),
+    );
+    const actions = applyVerdicts(rules.actions, [
+      { id: 'a1', verdict: 'not_supported', ruleId: 'snakebite' },
+    ]);
+    const { container } = render({ ...rules, actions, method: 'guidance', checkCompleted: true });
+    const card = [...container.querySelectorAll('.card')].find((c) =>
+      c.textContent.includes('Tie a tourniquet.'),
+    );
+    expect(card?.querySelector('h3')?.textContent).toBe('Snakebite');
+    expect(card?.textContent).toContain(`${STRINGS.aiConflict}: Tie it. Tie a tourniquet.`);
+    expect(card?.textContent).not.toContain('✔');
+  });
+
+  it('names the document and page in the match badge', () => {
+    const rules = runRules(makeExtraction());
+    const actions = applyVerdicts(rules.actions, [
+      { id: 'a1', verdict: 'supported', ruleId: 'burns' },
+    ]);
+    const { container } = render({ ...rules, actions, method: 'guidance', checkCompleted: true });
+    expect(container.textContent).toContain(
+      '✔ Matches MoHFW Emergency Care Module for ASHA, p. 16',
+    );
+  });
+
+  it('says so first when reading unchecked advice aloud', () => {
+    const { container, handlers } = render(resultFor());
+    container.querySelector<HTMLButtonElement>('button[aria-label="Read aloud: Press"]')?.click();
+    expect(handlers.speak).toHaveBeenCalledWith(
+      expect.stringMatching(/^Needs human check\. Press/),
+    );
+  });
+
   it('renders model text as text, never as HTML', () => {
     const payload = '<img src=x onerror="window.pwned=1"><script>window.pwned=1</script>';
     const { container } = render(resultFor({ situation_summary: payload }));
@@ -56,6 +101,7 @@ describe('renderResult', () => {
     const result = resultFor({ missing_info: ['Time of the fall'] });
     result.actions[0] = {
       ...result.actions[0]!,
+      status: 'guidance_match',
       sources: [
         { name: 'WHO', url: 'https://www.who.int' },
         { name: 'NDMA', url: 'https://ndma.gov.in' },

@@ -56,21 +56,24 @@ describe('runRules', () => {
     const result = runRules(makeExtraction({ confidence: 0.2 }));
     expect(result.actions[0]?.status).toBe('needs_human_check');
   });
-  it('keeps first-aid verified on high confidence', () => {
-    expect(runRules(makeExtraction()).actions[0]?.status).toBe('verified');
+  it('starts every action as unchecked, with a unique app-assigned id', () => {
+    const step = { priority: 1, type: 'monitor' as const, title: 'T', instruction: 'I' };
+    const { actions } = runRules(makeExtraction({ actions: [step, step, step] }));
+    expect(actions.map((a) => a.status)).toEqual(['unchecked', 'unchecked', 'unchecked']);
+    expect(new Set(actions.map((a) => a.id)).size).toBe(3);
   });
 });
 
 describe('applyVerdicts', () => {
   const base = () => runRules(makeExtraction()).actions;
   it('attaches the rule source when supported', () => {
-    const out = applyVerdicts(base(), [{ priority: 1, verdict: 'supported', ruleId: 'bleeding' }]);
-    expect(out[0]?.status).toBe('verified');
+    const out = applyVerdicts(base(), [{ id: 'a1', verdict: 'supported', ruleId: 'burns' }]);
+    expect(out[0]?.status).toBe('source_match');
     expect(out[0]?.sources[0]?.url).toMatch(/^https:\/\//);
   });
   it('flags not_supported and not_covered for human check', () => {
     for (const verdict of ['not_supported', 'not_covered'] as const) {
-      const out = applyVerdicts(base(), [{ priority: 1, verdict, ruleId: null }]);
+      const out = applyVerdicts(base(), [{ id: 'a1', verdict, ruleId: null }]);
       expect(out[0]?.status).toBe('needs_human_check');
     }
   });
@@ -79,8 +82,30 @@ describe('applyVerdicts', () => {
   });
   it('flags actions with no verdict and unknown rule ids', () => {
     expect(applyVerdicts(base(), [])[0]?.status).toBe('needs_human_check');
-    const out = applyVerdicts(base(), [{ priority: 1, verdict: 'supported', ruleId: 'nope' }]);
+    const out = applyVerdicts(base(), [{ id: 'a1', verdict: 'supported', ruleId: 'nope' }]);
     expect(out[0]?.status).toBe('needs_human_check');
+  });
+  it('never claims a source match for a rule whose source is still pending', () => {
+    for (const rule of GUIDANCE.filter((r) => r.sourceStatus === 'pending')) {
+      const out = applyVerdicts(base(), [{ id: 'a1', verdict: 'supported', ruleId: rule.id }]);
+      expect(out[0]?.status).toBe('guidance_match');
+    }
+  });
+  it('flags an action that got two verdicts, or a verdict for an unknown id', () => {
+    const yes = { verdict: 'supported', ruleId: 'burns' } as const;
+    const twice = applyVerdicts(base(), [
+      { id: 'a1', ...yes },
+      { id: 'a1', ...yes },
+    ]);
+    const unknown = applyVerdicts(base(), [{ id: 'a9', ...yes }]);
+    expect(twice[0]?.status).toBe('needs_human_check');
+    expect(unknown[0]?.status).toBe('needs_human_check');
+  });
+  it('does not cancel a low-confidence warning when the action is supported', () => {
+    const { actions } = runRules(makeExtraction({ confidence: 0.2 }));
+    const out = applyVerdicts(actions, [{ id: 'a1', verdict: 'supported', ruleId: 'burns' }]);
+    expect(out[0]?.status).toBe('needs_human_check');
+    expect(out[0]?.ruleId).toBe('burns');
   });
   it('never drops actions', () => {
     const actions = runRules(makeExtraction({ severity: 'high' })).actions;
@@ -89,9 +114,27 @@ describe('applyVerdicts', () => {
 });
 
 describe('guidance', () => {
-  it('has 10 rules, each with a top-level https source', () => {
+  it('has 10 rules, and every source is a document, never a site homepage', () => {
     expect(GUIDANCE).toHaveLength(10);
-    for (const rule of GUIDANCE) expect(new URL(rule.source.url).pathname).toBe('/');
+    for (const source of GUIDANCE.flatMap((rule) => rule.sources)) {
+      const url = new URL(source.url);
+      expect(url.protocol).toBe('https:');
+      expect(url.pathname).not.toBe('/');
+    }
+  });
+  it('only marks a rule confirmed when it names a source', () => {
+    for (const rule of GUIDANCE.filter((r) => r.sourceStatus === 'confirmed')) {
+      expect(rule.sources.length).toBeGreaterThan(0);
+      expect(rule.sourceNote).toMatch(/^Confirmed/);
+    }
+  });
+  it('follows the cited documents for snakebite and burns', () => {
+    const snakebite = findRule('snakebite')?.rule ?? '';
+    expect(snakebite).not.toMatch(/heart level/i);
+    expect(snakebite).toMatch(/splint/i);
+    expect(snakebite).toMatch(/do not cut or suck/i);
+    expect(snakebite).toMatch(/do not tie a tourniquet/i);
+    expect(findRule('burns')?.rule).toContain('at least 10 minutes');
   });
   it('finds rules by id', () => {
     expect(findRule('burns')?.topic).toMatch(/burn/i);

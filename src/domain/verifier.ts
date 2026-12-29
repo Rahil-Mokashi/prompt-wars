@@ -4,10 +4,11 @@ import {
   EMERGENCY_NUMBER,
   LOW_CONFIDENCE_THRESHOLD,
 } from '../config';
-import { findRule } from './guidance';
+import { findRule, type GuidanceRule } from './guidance';
 import { applyRiskFlags } from './risk-flags';
 import type {
   Action,
+  ActionType,
   Extraction,
   GuidanceVerdict,
   RiskFlag,
@@ -20,6 +21,21 @@ export interface RuleCheck {
   extraction: Extraction;
   actions: VerifiedAction[];
   flags: RiskFlag[];
+}
+
+/** Reason shown when the guidance check gave no usable verdict for an action. */
+const NOT_CHECKED = 'This could not be checked automatically.';
+
+/** Action types that carry advice, so their text must be compared with the guidance. */
+const ADVICE_TYPES: readonly ActionType[] = ['first_aid', 'monitor'];
+
+/**
+ * Whether an action gives advice that has to be checked. The other types (call, navigate, share)
+ * are shown with fixed app text, so nothing the model wrote reaches the user.
+ * @param action - any action
+ */
+export function needsGuidanceCheck(action: Action): boolean {
+  return ADVICE_TYPES.includes(action.type);
 }
 
 function needsCall(severity: Severity): boolean {
@@ -53,14 +69,17 @@ export function runRules(extraction: Extraction): RuleCheck {
   const lowConfidence = extraction.confidence < LOW_CONFIDENCE_THRESHOLD;
   const verified = actions
     .sort((a, b) => a.priority - b.priority)
-    .map<VerifiedAction>((action) => {
+    .map<VerifiedAction>((action, index) => {
       const reasons: string[] = [];
-      if (lowConfidence && action.type === 'first_aid') {
+      if (lowConfidence && needsGuidanceCheck(action)) {
         reasons.push('The AI was not confident about this situation.');
       }
       return {
         ...action,
-        status: reasons.length > 0 ? 'needs_human_check' : 'verified',
+        id: `a${index + 1}`,
+        ruleId: null,
+        verdict: null,
+        status: reasons.length > 0 ? 'needs_human_check' : 'unchecked',
         reasons,
         sources: [],
       };
@@ -69,17 +88,56 @@ export function runRules(extraction: Extraction): RuleCheck {
   return { extraction: escalated, actions: verified, flags };
 }
 
-function flagForCheck(action: VerifiedAction, reason: string): VerifiedAction {
-  return { ...action, status: 'needs_human_check', reasons: [...action.reasons, reason] };
+function flagForCheck(action: VerifiedAction, reason: string, rule?: GuidanceRule): VerifiedAction {
+  return {
+    ...action,
+    status: 'needs_human_check',
+    ruleId: rule?.id ?? null,
+    sources: rule?.sources.slice() ?? [],
+    reasons: [...action.reasons, reason],
+  };
+}
+
+function markSupported(
+  action: VerifiedAction,
+  rule: GuidanceRule,
+  extraSources: Source[],
+): VerifiedAction {
+  const matched = rule.sourceStatus === 'confirmed' ? 'source_match' : 'guidance_match';
+  return {
+    ...action,
+    // A check already asked for (such as low confidence) is never cancelled by a match.
+    status: action.status === 'needs_human_check' ? action.status : matched,
+    ruleId: rule.id,
+    sources: [...rule.sources, ...extraSources],
+  };
+}
+
+function applyVerdict(
+  action: VerifiedAction,
+  { verdict, ruleId }: GuidanceVerdict,
+  extraSources: Source[],
+): VerifiedAction {
+  const rule = findRule(ruleId);
+  const checked = { ...action, verdict };
+  if (verdict === 'not_supported') {
+    return flagForCheck(checked, 'The AI suggestion does not match our safety guidance.', rule);
+  }
+  if (verdict === 'not_covered') {
+    return flagForCheck(checked, 'Our built-in guidance does not cover this. Ask a professional.');
+  }
+  if (!rule) return flagForCheck(checked, 'The matching guidance rule was not found.');
+  return markSupported(checked, rule, extraSources);
 }
 
 /**
- * Applies guidance-check verdicts to first-aid actions. A verdict can only keep an action
- * verified or mark it for human check; it never removes or softens a safety action.
+ * Applies guidance-check verdicts to the actions that give advice. Verdicts are matched by the
+ * id the app assigned; an action with no verdict, or with more than one, is marked for human
+ * check. A verdict never removes an action.
  * @param actions - actions after the rule layer
  * @param verdicts - verdicts from the guidance check, or null when the check could not run
  * @param extraSources - sources found by web grounding, attached to supported actions
- * @returns actions with final status, reasons and sources
+ * @returns actions with final status, matched rule, reasons and sources
  */
 export function applyVerdicts(
   actions: VerifiedAction[],
@@ -87,18 +145,10 @@ export function applyVerdicts(
   extraSources: Source[] = [],
 ): VerifiedAction[] {
   return actions.map((action) => {
-    if (action.type !== 'first_aid') return action;
-    if (verdicts === null) return flagForCheck(action, 'This could not be checked automatically.');
-    const verdict = verdicts.find((v) => v.priority === action.priority);
-    if (!verdict) return flagForCheck(action, 'This could not be checked automatically.');
-    if (verdict.verdict === 'not_supported') {
-      return flagForCheck(action, 'This does not match our safety guidance.');
-    }
-    if (verdict.verdict === 'not_covered') {
-      return flagForCheck(action, 'Our built-in guidance does not cover this. Ask a professional.');
-    }
-    const rule = findRule(verdict.ruleId);
-    if (!rule) return flagForCheck(action, 'The matching guidance rule was not found.');
-    return { ...action, sources: [rule.source, ...extraSources] };
+    if (!needsGuidanceCheck(action)) return action;
+    const own = (verdicts ?? []).filter((verdict) => verdict.id === action.id);
+    const [verdict] = own;
+    if (!verdict || own.length > 1) return flagForCheck(action, NOT_CHECKED);
+    return applyVerdict(action, verdict, extraSources);
   });
 }

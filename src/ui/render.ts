@@ -1,6 +1,6 @@
 import { MS_PER_SECOND, SKELETON_BLOCKS } from '../config';
 import type { ActionCard } from '../actions/build-actions';
-import type { VerifiedResult } from '../domain/types';
+import type { Source, VerifiedResult } from '../domain/types';
 import { STRINGS } from './i18n';
 
 /** Model and per-call latency shown under the result. */
@@ -28,17 +28,23 @@ function actionButton(label: string, onClick: () => void): HTMLButtonElement {
   return button;
 }
 
+/** Short name of a source with its page, such as "MoHFW module, p. 16". */
+function sourceLabel(source: Source): string {
+  return source.page ? `${source.name}, ${source.page}` : source.name;
+}
+
 function sourceLinks(card: ActionCard): HTMLElement | null {
-  if (card.sources.length === 0) return null;
-  const wrap = el('p', `${STRINGS.sources}: `, 'sources');
+  if (card.sources.length === 0 && !card.sourceNote) return null;
+  const wrap = el('p', card.sources.length > 0 ? `${STRINGS.sources}: ` : '', 'sources');
   card.sources.forEach((source, index) => {
-    const link = el('a', source.name);
+    const link = el('a', sourceLabel(source));
     link.href = source.url;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     if (index > 0) wrap.append(', ');
     wrap.append(link);
   });
+  if (card.sourceNote) wrap.append(card.sources.length > 0 ? '. ' : '', card.sourceNote);
   return wrap;
 }
 
@@ -49,17 +55,54 @@ export interface CardHandlers {
 }
 
 /**
- * Status line and reasons for a card. Call cards are always valid, so they show none.
+ * The status label of a card. Only a rule confirmed in an official document says "Matches",
+ * and it names that document; there is no bare "Verified".
+ * @param card - the action card
+ */
+export function statusLabel(card: ActionCard): string | null {
+  const [source] = card.sources;
+  switch (card.status) {
+    case undefined:
+      return null;
+    case 'source_match':
+      return source ? `✔ ${STRINGS.matches} ${sourceLabel(source)}` : `• ${STRINGS.guidanceOnly}`;
+    case 'guidance_match':
+      return `• ${STRINGS.guidanceOnly}`;
+    case 'unchecked':
+      return `⚠ ${STRINGS.unchecked}`;
+    case 'needs_human_check':
+      return `⚠ ${STRINGS.needsCheck}`;
+  }
+}
+
+/**
+ * Status line and reasons for a card. Cards written by the app show none.
  * @param card - the action card
  */
 function statusLines(card: ActionCard): HTMLElement[] {
-  if (card.kind === 'call') return [];
-  const statusText = card.status === 'verified' ? STRINGS.verified : STRINGS.needsCheck;
-  const icon = card.status === 'verified' ? '✔ ' : '⚠ ';
+  const label = statusLabel(card);
+  if (!label) return [];
   return [
-    el('p', `${icon}${statusText}`, `status status-${card.status}`),
+    el('p', label, `status status-${card.status ?? ''}`),
     ...card.reasons.map((reason) => el('p', reason, 'meta')),
   ];
+}
+
+/** Model wordings, shown small and below the stored passage. */
+function wordingLines(card: ActionCard): HTMLElement[] {
+  return card.modelWordings.map(({ text, conflicts }) =>
+    el('p', `${conflicts ? STRINGS.aiConflict : STRINGS.aiWording}: ${text}`, 'meta'),
+  );
+}
+
+/**
+ * Text read aloud for a card. Advice that nobody checked says so before anything else.
+ * @param card - the action card
+ */
+export function spokenText(card: ActionCard): string {
+  const unsure = card.status === 'needs_human_check' || card.status === 'unchecked';
+  const warning = unsure && !card.ruleId ? `${STRINGS.needsCheck}. ` : '';
+  return `${warning}${card.title}. ${card.detail}`;
 }
 
 /**
@@ -101,9 +144,7 @@ function actionRow(card: ActionCard, handlers: CardHandlers): HTMLElement | null
     linkButton(card),
     copyText ? labelledButton(STRINGS.copy, card, () => handlers.copy(copyText)) : null,
     card.speakable
-      ? labelledButton(STRINGS.readAloud, card, () =>
-          handlers.speak(`${card.title}. ${card.detail}`),
-        )
+      ? labelledButton(STRINGS.readAloud, card, () => handlers.speak(spokenText(card)))
       : null,
   ];
   const controls = candidates.filter((control) => control !== null);
@@ -124,11 +165,18 @@ function renderCard(card: ActionCard, handlers: CardHandlers): HTMLLIElement {
     el('h3', card.title),
     el('p', card.detail),
     ...statusLines(card),
+    ...wordingLines(card),
     sourceLinks(card),
     actionRow(card, handlers),
   ].filter((part): part is HTMLElement => part !== null);
   item.append(...parts);
   return item;
+}
+
+/** How the advice was checked. Never claims a check that did not finish. */
+function methodLabel(result: VerifiedResult): string {
+  if (!result.checkCompleted) return STRINGS.checkNotRun;
+  return result.method === 'web' ? STRINGS.webVerified : STRINGS.guidanceChecked;
 }
 
 /**
@@ -161,7 +209,7 @@ export function renderResult(
       el('p', `${STRINGS.stillUnknown}: ${extraction.missing_info.join('; ')}`, 'meta'),
     );
   }
-  const method = result.method === 'web' ? STRINGS.webVerified : STRINGS.guidanceChecked;
+  const method = methodLabel(result);
   const seconds = (ms: number): string => (ms / MS_PER_SECOND).toFixed(1);
   summary.append(
     el(
