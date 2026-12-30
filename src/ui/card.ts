@@ -9,6 +9,8 @@ import { pacerControl } from './pacer';
 export interface CardHandlers {
   copy: (text: string) => void;
   speak: (text: string, lang: Lang) => void;
+  share: (text: string) => void;
+  print: () => void;
 }
 
 /** Short name of a source with its page, such as "MoHFW module, p. 16". */

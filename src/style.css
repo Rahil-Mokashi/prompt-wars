@@ -726,6 +726,40 @@ summary {
   margin: 0.4rem 0 0;
 }
 
+/* Call card: read from it during the call, or print it */
+
+.handoff {
+  margin-top: 1.5rem;
+  padding: 1.1rem;
+  background: var(--surface);
+  border-radius: 8px;
+}
+
+.scripts {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.script h2 {
+  margin: 0 0 0.5rem;
+}
+
+.script dl {
+  margin: 0;
+}
+
+.script dt {
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.script dd {
+  margin: 0 0 0.6rem;
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
 /* Push rhythm */
 
 .pacer {
@@ -873,6 +907,10 @@ summary {
   .card-now {
     padding: 1.5rem;
   }
+
+  .scripts {
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -889,5 +927,31 @@ summary {
 @media (forced-colors: active) {
   .lang-switch input:checked + span {
     text-decoration: underline;
+  }
+}
+
+@media print {
+  body {
+    padding: 0;
+    color: #000000;
+    background: #ffffff;
+  }
+
+  .site-header,
+  .site-footer,
+  main > :not(#results),
+  #results > :not(.handoff),
+  .handoff .card-actions {
+    display: none !important;
+  }
+
+  .handoff,
+  .script dt {
+    color: #000000;
+    background: none;
+  }
+
+  .script dd {
+    font-size: 16pt;
   }
 }

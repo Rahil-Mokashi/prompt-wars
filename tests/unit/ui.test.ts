@@ -29,7 +29,7 @@ function render(
   { ui = EN, all = true }: { ui?: UiText; all?: boolean } = {},
 ) {
   const container = document.createElement('section');
-  const handlers = { copy: vi.fn(), speak: vi.fn() };
+  const handlers = { copy: vi.fn(), speak: vi.fn(), share: vi.fn(), print: vi.fn() };
   renderResult(container, result, buildActionPlan(result, ui), meta, handlers, ui);
   if (all) buttonNamed(container, ui.labels.allSteps)?.click();
   return { container, handlers };
@@ -123,6 +123,18 @@ describe('renderResult', () => {
   });
 });
 
+describe('call card', () => {
+  it('shares and prints only when tapped', () => {
+    const { container, handlers } = render(resultFor({ location_hint: 'Dadar' }));
+    expect(container.querySelector('.handoff')?.textContent).toContain('Dadar');
+    expect(handlers.share).not.toHaveBeenCalled();
+    buttonNamed(container, labels.share)?.click();
+    expect(handlers.share).toHaveBeenCalledWith(expect.stringContaining('Where: Dadar'));
+    buttonNamed(container, labels.print)?.click();
+    expect(handlers.print).toHaveBeenCalledOnce();
+  });
+});
+
 describe('one step at a time', () => {
   it('moves with Next and Back, and moves focus to the new heading', () => {
     const { container } = render(resultFor({ severity: 'high' }), { all: false });
@@ -201,7 +213,12 @@ describe('languages', () => {
 describe('renderReflex', () => {
   const panel = (text: string, ui = EN) => {
     const container = document.createElement('section');
-    const shown = renderReflex(container, text, { copy: vi.fn(), speak: vi.fn() }, ui);
+    const shown = renderReflex(
+      container,
+      text,
+      { copy: vi.fn(), speak: vi.fn(), share: vi.fn(), print: vi.fn() },
+      ui,
+    );
     return { container, shown };
   };
   it('shows stored guidance, worded as what the person mentioned', () => {
@@ -233,7 +250,7 @@ describe('renderReflex', () => {
   });
   it('lists every stored topic', () => {
     const container = document.createElement('section');
-    renderTopics(container, { copy: vi.fn(), speak: vi.fn() }, EN);
+    renderTopics(container, { copy: vi.fn(), speak: vi.fn(), share: vi.fn(), print: vi.fn() }, EN);
     expect(container.querySelectorAll('details.topic')).toHaveLength(GUIDANCE.length);
     expect(container.textContent).not.toContain('You mentioned');
   });

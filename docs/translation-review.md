@@ -105,6 +105,15 @@ advance, so it is never given a match badge and the English original stays one t
 | `safety.mentioned` | You mentioned: {1}. If this is happening now: | आपने लिखा: {1}। अगर यह अभी हो रहा है: | तुम्ही लिहिले: {1}. हे आत्ता घडत असेल तर: |
 | `safety.reflexCall` | You mentioned: {1}. If this is happening now, call 112. | आपने लिखा: {1}। अगर यह अभी हो रहा है, तो 112 पर कॉल करें। | तुम्ही लिहिले: {1}. हे आत्ता घडत असेल तर 112 वर कॉल करा. |
 | `safety.pacerNote` | Push once with each beat: 110 a minute, inside the 100 to 120 range in the source. It keeps time only. It cannot tell how well you are pushing. | हर ताल पर एक बार दबाएँ: एक मिनट में 110 बार, जो स्रोत में दिए 100 से 120 के बीच है। यह केवल लय बताता है। यह नहीं बता सकता कि आप ठीक से दबा रहे हैं या नहीं। | प्रत्येक ठोक्याला एकदा दाबा: मिनिटाला 110 वेळा, जे स्रोतातील 100 ते 120 च्या मध्ये आहे. हे फक्त लय दाखवते. तुम्ही नीट दाबत आहात का हे ते सांगू शकत नाही. |
+| `safety.script.title` | Say this on the call | कॉल पर यह बताएँ | कॉलवर हे सांगा |
+| `safety.script.where` | Where | कहाँ | कुठे |
+| `safety.script.what` | What happened | क्या हुआ | काय झाले |
+| `safety.script.who` | Who | किसे | कोणाला |
+| `safety.script.medicines` | Medicines | दवाएँ | औषधे |
+| `safety.script.allergies` | Allergies | एलर्जी | ॲलर्जी |
+| `safety.script.unknown` | not known | पता नहीं | माहीत नाही |
+| `safety.script.age` | age {1} | उम्र {1} साल | वय {1} वर्षे |
+| `safety.script.note` | From what you told us. Check it before you say or share it. | यह आपकी बताई जानकारी से बना है। बोलने या साझा करने से पहले जाँच लें। | हे तुम्ही दिलेल्या माहितीवरून तयार केले आहे. सांगण्यापूर्वी किंवा शेअर करण्यापूर्वी तपासा. |
 | `safety.concepts.not-breathing` | not breathing | सांस नहीं चल रही | श्वास चालत नाही |
 | `safety.concepts.choking` | choking | गले में कुछ अटका है | घशात काही अडकले आहे |
 | `safety.concepts.unconscious` | unconscious | बेहोश | बेशुद्ध |
@@ -163,6 +172,8 @@ advance, so it is never given a match badge and the English original stays one t
 | `labels.alertCopied` | Copied. Paste it in a message to someone you trust. | कॉपी हो गया। इसे किसी भरोसेमंद व्यक्ति को संदेश में भेजें। | कॉपी झाले. विश्वासू व्यक्तीला संदेशात पाठवा. |
 | `labels.copyFailed` | Could not copy. Select the text and copy it yourself. | कॉपी नहीं हुआ। लिखावट चुनकर खुद कॉपी करें। | कॉपी झाले नाही. मजकूर निवडून स्वतः कॉपी करा. |
 | `labels.copy` | Copy | कॉपी करें | कॉपी करा |
+| `labels.share` | Share | साझा करें | शेअर करा |
+| `labels.print` | Print | प्रिंट करें | प्रिंट करा |
 | `labels.readAloud` | Read aloud | पढ़कर सुनाएँ | वाचून दाखवा |
 | `labels.noVoice` | This device has no voice for this language, so the text cannot be read aloud. | इस डिवाइस में इस भाषा की आवाज़ नहीं है, इसलिए पढ़कर सुनाया नहीं जा सकता। | या उपकरणात या भाषेचा आवाज नाही, त्यामुळे वाचून दाखवता येत नाही. |
 | `labels.open` | Open map | नक्शा खोलें | नकाशा उघडा |

@@ -147,3 +147,15 @@ test('the push rhythm starts on tap and only counts under reduced motion', async
     .evaluate((node) => getComputedStyle(node).animationName);
   expect(animation).toBe('none');
 });
+
+test('prints only the call card', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try a sample' }).click();
+  const card = page.locator('.handoff');
+  await expect(card).toContainText('Dadar, Mumbai');
+  await page.emulateMedia({ media: 'print' });
+  await expect(card.locator('dl')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Print' })).toBeHidden();
+  await expect(page.locator('.card-now')).toBeHidden();
+  await expect(page.locator('#topics')).toBeHidden();
+});

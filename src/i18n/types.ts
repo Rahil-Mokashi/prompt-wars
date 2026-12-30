@@ -34,6 +34,8 @@ export interface Labels {
   alertCopied: string;
   copyFailed: string;
   copy: string;
+  share: string;
+  print: string;
   readAloud: string;
   noVoice: string;
   open: string;
@@ -107,6 +109,18 @@ export interface SafetyText {
   mentioned: (label: string) => string;
   reflexCall: (label: string) => string;
   pacerNote: string;
+  /** Fixed template for the call card. Values come only from the extraction. */
+  script: {
+    title: string;
+    where: string;
+    what: string;
+    who: string;
+    medicines: string;
+    allergies: string;
+    unknown: string;
+    age: (years: number) => string;
+    note: string;
+  };
   concepts: Readonly<Record<Concept, string>>;
   severity: Readonly<Record<Severity, string>>;
   reasons: Readonly<Record<ReasonId, string>>;

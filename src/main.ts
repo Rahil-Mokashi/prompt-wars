@@ -104,6 +104,13 @@ const handlers: CardHandlers = {
       announce(statusRegion, ok ? ui.labels.copied : ui.labels.copyFailed);
     });
   },
+  share: (text) => {
+    void alertSomeone(text, navigator).then((outcome) => {
+      if (outcome === 'copied') announce(statusRegion, ui.labels.copied);
+      if (outcome === 'failed') showError(ui.labels.copyFailed);
+    });
+  },
+  print: () => window.print(),
   speak: (text, lang) => speak(text, lang, () => showError(ui.labels.noVoice)),
 };
 

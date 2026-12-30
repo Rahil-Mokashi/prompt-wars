@@ -25,6 +25,8 @@ export const labels: Labels = {
   alertCopied: 'Copied. Paste it in a message to someone you trust.',
   copyFailed: 'Could not copy. Select the text and copy it yourself.',
   copy: 'Copy',
+  share: 'Share',
+  print: 'Print',
   readAloud: 'Read aloud',
   noVoice: 'This device has no voice for this language, so the text cannot be read aloud.',
   open: 'Open map',
@@ -99,6 +101,17 @@ export const safety: SafetyText = {
   reflexCall: (label) => `You mentioned: ${label}. If this is happening now, call 112.`,
   pacerNote:
     'Push once with each beat: 110 a minute, inside the 100 to 120 range in the source. It keeps time only. It cannot tell how well you are pushing.',
+  script: {
+    title: 'Say this on the call',
+    where: 'Where',
+    what: 'What happened',
+    who: 'Who',
+    medicines: 'Medicines',
+    allergies: 'Allergies',
+    unknown: 'not known',
+    age: (years) => `age ${years}`,
+    note: 'From what you told us. Check it before you say or share it.',
+  },
   concepts: {
     'not-breathing': 'not breathing',
     choking: 'choking',

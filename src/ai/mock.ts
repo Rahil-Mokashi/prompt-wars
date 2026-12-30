@@ -16,7 +16,7 @@ export const MOCK_EXTRACTION: Extraction = {
     age: 72,
     allergies: [],
     medications: ['Warfarin'],
-    conditions: ['Atrial fibrillation'],
+    conditions: ['Heart condition'],
   },
   location_hint: 'Dadar, Mumbai',
   missing_info: ['Time of the fall', 'Whether he vomited or lost consciousness'],

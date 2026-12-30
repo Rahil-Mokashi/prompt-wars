@@ -4,6 +4,7 @@ import type { VerifiedResult } from '../domain/types';
 import type { UiText } from '../i18n';
 import { fillCard, sourceLinks, statusLines, type CardHandlers } from './card';
 import { el, inLang, present, safely } from './dom';
+import { handoffCard } from './handoff';
 import { stepViewer } from './steps';
 
 /** Model and per-call latency shown under the result. */
@@ -104,6 +105,7 @@ export function renderResult(
     severityStrip(result, ui),
     stepViewer(plan.steps, handlers, ui),
     checkedPanel(result, plan.steps, meta, ui),
+    handoffCard(result.extraction, handlers, ui),
     el('h2', ui.labels.otherHelp),
     help,
     situation(result, ui),

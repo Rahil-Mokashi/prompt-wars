@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildActionPlan } from '../../src/actions/build-actions';
+import { buildCallScripts, scriptText } from '../../src/actions/call-script';
 import { buildErSummary } from '../../src/actions/er-summary';
 import { findConcepts, reflexTopics } from '../../src/domain/reflex/reflex';
 import { hospitalMapsLink, telLink } from '../../src/actions/links';
@@ -103,5 +104,55 @@ describe('buildActionPlan', () => {
       'Press',
       'Unconscious but breathing',
     ]);
+  });
+});
+
+describe('buildCallScripts', () => {
+  const full = makeExtraction({
+    situation_summary: 'He fell.',
+    location_hint: 'Dadar',
+    patient: {
+      age: 72,
+      allergies: ['Penicillin'],
+      medications: ['Warfarin', 'Metformin'],
+      conditions: ['Diabetes'],
+    },
+    localized: { situation_summary: 'वे गिर गए।', missing_info: [] },
+  });
+  const values = (extraction: Extraction) =>
+    buildCallScripts(extraction, ui)[0]?.lines.map((line) => line.value);
+
+  it('copies every field of a full extraction', () => {
+    expect(values(full)).toEqual([
+      'Dadar',
+      'He fell.',
+      'age 72, Diabetes',
+      'Warfarin, Metformin',
+      'Penicillin',
+    ]);
+    expect(scriptText(buildCallScripts(full, ui)[0]!)).toBe(
+      'Say this on the call\nWhere: Dadar\nWhat happened: He fell.\nWho: age 72, Diabetes\n' +
+        'Medicines: Warfarin, Metformin\nAllergies: Penicillin',
+    );
+  });
+  it('says "not known" for anything missing, and invents nothing', () => {
+    const partial = { age: 5, allergies: [], medications: [], conditions: [] };
+    expect(values(makeExtraction({ patient: partial, location_hint: ' ' }))).toEqual([
+      'not known',
+      'A man cut his hand.',
+      'age 5',
+      'not known',
+      'not known',
+    ]);
+    const empty = { patient: null, location_hint: null, situation_summary: '' };
+    expect(values(makeExtraction(empty))).toEqual(Array(5).fill('not known'));
+  });
+  it('adds the second language only when translations are on, and always keeps English', () => {
+    expect(buildCallScripts(full, uiText('hi', false)).map((s) => s.lang)).toEqual(['en']);
+    const [hindi, english] = buildCallScripts(full, uiText('hi', true));
+    expect(hindi?.lang).toBe('hi');
+    expect(hindi?.lines[1]?.value).toBe('वे गिर गए।');
+    expect(hindi?.lines[3]?.value).toBe('Warfarin, Metformin');
+    expect(english?.lines[1]?.value).toBe('He fell.');
   });
 });

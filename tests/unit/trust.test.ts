@@ -22,7 +22,7 @@ async function renderCards(actions: Action[], verdicts: object[]): Promise<HTMLE
   answer = JSON.stringify({ verdicts });
   const result = await verify(makeExtraction({ severity: 'high', actions }));
   const container = document.createElement('section');
-  const handlers = { copy: vi.fn(), speak: vi.fn() };
+  const handlers = { copy: vi.fn(), speak: vi.fn(), share: vi.fn(), print: vi.fn() };
   const meta = { model: 'test', extractMs: 1, verifyMs: 1 };
   const ui = uiText('en', false);
   renderResult(container, result, buildActionPlan(result, ui), meta, handlers, ui);
