@@ -74,6 +74,7 @@ describe('runPipeline', () => {
     expect(deps.extract).toHaveBeenCalledWith({
       text: '',
       files: [{ mimeType: 'application/pdf', data: 'QQ==' }],
+      translateTo: undefined,
     });
   });
 
@@ -83,6 +84,28 @@ describe('runPipeline', () => {
     expect(isCacheable({ ...out, result: { ...out.result, checkCompleted: false } })).toBe(false);
     const fallback = { ...out.extracted, usedSafeFallback: true };
     expect(isCacheable({ ...out, extracted: fallback })).toBe(false);
+  });
+
+  it('reports each stage as it happens, and a failed check as failed', async () => {
+    const seen: string[] = [];
+    const onStage = (stage: string, state: string) => seen.push(`${stage}:${state}`);
+    await runPipeline('help', [], { ...makeDeps(), onStage });
+    expect(seen).toEqual([
+      'heard:active',
+      'heard:done',
+      'understood:active',
+      'understood:done',
+      'checked:active',
+      'checked:done',
+    ]);
+    seen.length = 0;
+    const deps = makeDeps();
+    const verify: PipelineDeps['verify'] = async (e, text) => ({
+      ...(await deps.verify(e, text)),
+      checkCompleted: false,
+    });
+    await runPipeline('help', [], { ...deps, verify, onStage });
+    expect(seen.at(-1)).toBe('checked:failed');
   });
 
   it('propagates extract failures', async () => {

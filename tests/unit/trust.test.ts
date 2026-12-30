@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildActionCards } from '../../src/actions/build-actions';
+import { buildActionPlan } from '../../src/actions/build-actions';
 import { renderResult } from '../../src/ui/render';
+import { uiText } from '../../src/i18n';
 import type { Action } from '../../src/domain/types';
 import { makeExtraction } from './fixtures';
 
@@ -23,8 +24,13 @@ async function renderCards(actions: Action[], verdicts: object[]): Promise<HTMLE
   const container = document.createElement('section');
   const handlers = { copy: vi.fn(), speak: vi.fn() };
   const meta = { model: 'test', extractMs: 1, verifyMs: 1 };
-  renderResult(container, result, buildActionCards(result), meta, handlers);
-  return [...container.querySelectorAll<HTMLElement>('.card')];
+  const ui = uiText('en', false);
+  renderResult(container, result, buildActionPlan(result, ui), meta, handlers, ui);
+  // One step is shown at a time; open the full list so that every step is looked at.
+  [...container.querySelectorAll('button')]
+    .find((b) => b.textContent === ui.labels.allSteps)
+    ?.click();
+  return [...container.querySelectorAll<HTMLElement>('.card, .help-item')];
 }
 
 const cardWith = (cards: HTMLElement[], text: string): HTMLElement | undefined =>

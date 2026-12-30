@@ -1,24 +1,23 @@
 import './style.css';
-import { buildActionCards } from './actions/build-actions';
+import { buildActionPlan } from './actions/build-actions';
 import { buildSmsMessage, smsLink } from './actions/links';
 import { extract } from './ai/extract';
 import { AllModelsFailedError } from './ai/model-fallback';
 import { verify } from './ai/verify';
 import { alertSomeone, copyToClipboard } from './app/alert';
-import { isCacheable, runPipeline } from './app/pipeline';
+import { isCacheable, runPipeline, STAGES, type PipelineDeps } from './app/pipeline';
 import { ResultCache } from './app/result-cache';
-import {
-  CACHE_MAX_ENTRIES,
-  EMERGENCY_NUMBER,
-  REFLEX_DELAY_MS,
-  SMS_DEFAULT_MESSAGE,
-} from './config';
+import { CACHE_MAX_ENTRIES, EMERGENCY_NUMBER, LANG_STORAGE_KEY, REFLEX_DELAY_MS } from './config';
 import type { VerifiedResult } from './domain/types';
+import { SAMPLE_TEXT, toLang, uiText, type Lang } from './i18n';
 import { announce, focusResults } from './ui/a11y';
-import { SAMPLE_TEXT, STRINGS } from './ui/i18n';
-import { renderReflex } from './ui/reflex-panel';
-import { clearBusy, renderResult, renderSkeleton, type CardHandlers } from './ui/render';
+import { Bridge } from './ui/bridge';
+import type { CardHandlers } from './ui/card';
+import { RecorderControl } from './ui/recorder-control';
+import { renderReflex, renderTopics } from './ui/reflex-panel';
+import { renderResult, type ResultMeta } from './ui/render';
 import { speak } from './ui/speech';
+import { applyStaticText } from './ui/static-text';
 import { prepareFile } from './utils/image';
 import { validateInput } from './utils/validate';
 
@@ -39,126 +38,186 @@ const textInput = byId('text-input', HTMLTextAreaElement);
 const fileInput = byId('file-input', HTMLInputElement);
 const analyseBtn = byId('analyse-btn', HTMLButtonElement);
 const sampleBtn = byId('sample-btn', HTMLButtonElement);
+const editBtn = byId('edit-btn', HTMLButtonElement);
+const editExcerpt = byId('edit-excerpt', HTMLElement);
 const statusRegion = byId('status', HTMLElement);
 const errorRegion = byId('error', HTMLElement);
 const results = byId('results', HTMLElement);
 const reflex = byId('reflex', HTMLElement);
+const topics = byId('topics', HTMLElement);
+const langNote = byId('lang-note', HTMLElement);
 const smsAnchor = byId('sms-link', HTMLAnchorElement);
 const trustBtn = byId('trust-btn', HTMLButtonElement);
 const trustStatus = byId('trust-status', HTMLElement);
 
-interface CachedAnalysis {
+/** English names Gemini understands, for the optional display-only translation. */
+const LANGUAGE_NAMES: Readonly<Record<Lang, string>> = {
+  en: 'English',
+  hi: 'Hindi',
+  mr: 'Marathi',
+};
+
+interface Analysis {
   result: VerifiedResult;
-  model: string;
+  meta: ResultMeta;
 }
 
-const cache = new ResultCache<CachedAnalysis>(CACHE_MAX_ENTRIES);
-const pipelineDeps = { extract, verify, prepareFile, now: () => performance.now() };
+/** Reads the remembered language. Private browsing may refuse storage, which is fine. */
+function storedLang(): string | null {
+  try {
+    return localStorage.getItem(LANG_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+let ui = uiText(toLang(storedLang()));
+let current: Analysis | null = null;
 let busy = false;
-let alertMessage = SMS_DEFAULT_MESSAGE;
-
-/**
- * Enables or disables the controls while a request is in flight.
- * @param value - true while analysing
- */
-function setBusy(value: boolean): void {
-  busy = value;
-  analyseBtn.disabled = value;
-  sampleBtn.disabled = value;
-}
-
-/**
- * Updates the always-visible "Text 112" link and the share text.
- * @param message - short emergency message
- */
-function setAlertMessage(message: string): void {
-  alertMessage = message;
-  smsAnchor.href = smsLink(EMERGENCY_NUMBER, message);
-}
+const cache = new ResultCache<Analysis>(CACHE_MAX_ENTRIES);
+const bridge = new Bridge(byId('bridge', HTMLOListElement), ui);
+const recorder = new RecorderControl(
+  {
+    wrap: byId('recorder', HTMLElement),
+    button: byId('record-btn', HTMLButtonElement),
+    status: byId('record-status', HTMLElement),
+    playback: byId('playback', HTMLElement),
+    audio: byId('record-audio', HTMLAudioElement),
+    remove: byId('record-delete', HTMLButtonElement),
+  },
+  () => ui,
+  (message) => announce(statusRegion, message),
+);
+const pipelineDeps: PipelineDeps = {
+  extract,
+  verify,
+  prepareFile,
+  now: () => performance.now(),
+  onStage: (stage, state) => bridge.set(stage, state),
+};
 
 const handlers: CardHandlers = {
   copy: (text) => {
     void copyToClipboard(navigator, text).then((ok) => {
-      announce(statusRegion, ok ? STRINGS.copied : STRINGS.copyFailed);
+      announce(statusRegion, ok ? ui.labels.copied : ui.labels.copyFailed);
     });
   },
-  speak: (text) => void speak(text),
+  speak: (text, lang) => speak(text, lang, () => showError(ui.labels.noVoice)),
 };
+
+function showError(message: string): void {
+  errorRegion.textContent = message;
+}
+
+/** The short message for "Text 112" and "Alert someone you trust". */
+function alertMessage(): string {
+  return current ? buildSmsMessage(current.result.extraction) : ui.safety.smsDefault;
+}
+
+/** Enables or disables the controls while a request is in flight. */
+function setBusy(value: boolean): void {
+  busy = value;
+  analyseBtn.disabled = value;
+  sampleBtn.disabled = value;
+  results.toggleAttribute('aria-busy', value);
+}
+
+/** Swaps the form for a one-line summary, so the first step is near the top of the screen. */
+function collapseForm(collapsed: boolean): void {
+  form.hidden = collapsed;
+  editBtn.hidden = !collapsed;
+  editExcerpt.textContent = textInput.value.trim();
+}
 
 /** Shows stored guidance for the current text. Announces it only when it first appears. */
 function updateReflex(): void {
   const wasHidden = reflex.hidden;
-  const found = renderReflex(reflex, textInput.value, handlers);
-  if (found && wasHidden) announce(statusRegion, STRINGS.reflexReady);
+  const found = renderReflex(reflex, textInput.value, handlers, ui);
+  if (found && wasHidden) announce(statusRegion, ui.labels.reflexReady);
 }
 
-/**
- * Renders a finished analysis and moves focus to it.
- * @param entry - verified result and the model that produced it
- * @param extractMs - Extract latency
- * @param verifyMs - Verify latency
- */
-function show(entry: CachedAnalysis, extractMs: number, verifyMs: number): void {
-  clearBusy(results);
-  // The result cards already include this guidance.
+function renderCurrent(): void {
+  smsAnchor.href = smsLink(EMERGENCY_NUMBER, alertMessage());
+  if (!current) return;
+  const { result, meta } = current;
+  renderResult(results, result, buildActionPlan(result, ui), meta, handlers, ui);
+}
+
+/** Renders a finished analysis and moves focus to it. */
+function show(analysis: Analysis): void {
+  current = analysis;
+  // The steps already include this guidance.
   reflex.replaceChildren();
   reflex.hidden = true;
-  setAlertMessage(buildSmsMessage(entry.result.extraction));
-  const meta = { model: entry.model, extractMs, verifyMs };
-  renderResult(results, entry.result, buildActionCards(entry.result), meta, handlers);
-  announce(statusRegion, STRINGS.done);
+  renderCurrent();
+  collapseForm(true);
+  bridge.set('act', 'done');
+  announce(statusRegion, ui.labels.done);
+  window.scrollTo(0, 0);
   focusResults(results);
 }
 
 /** Runs the pipeline on fresh input, caches text-only results and renders them. */
 async function analyseFresh(text: string, files: File[], cacheKey: string | null): Promise<void> {
-  const output = await runPipeline(text, files, pipelineDeps);
+  const translateTo = ui.safetyLang === 'en' ? undefined : LANGUAGE_NAMES[ui.safetyLang];
+  const output = await runPipeline(text, files, pipelineDeps, translateTo);
   const { extracted, result, extractMs, verifyMs } = output;
   if (import.meta.env.DEV) {
     console.info(
       `[latency] extract ${Math.round(extractMs)} ms, verify ${Math.round(verifyMs)} ms`,
     );
   }
-  const entry = { result, model: extracted.model };
-  if (cacheKey && isCacheable(output)) cache.set(cacheKey, entry);
-  show(entry, extractMs, verifyMs);
-  if (extracted.usedSafeFallback) errorRegion.textContent = STRINGS.safeFallback;
+  const analysis = { result, meta: { model: extracted.model, extractMs, verifyMs } };
+  if (cacheKey && isCacheable(output)) cache.set(cacheKey, analysis);
+  show(analysis);
+  if (extracted.usedSafeFallback) showError(ui.safety.safeFallback);
 }
 
-/**
- * Reports a failed run. The stored guidance for what the person typed stays on screen.
- * @param caught - the error thrown by the pipeline
- */
+/** Reports a failed run. The stored guidance for what the person typed stays on screen. */
 function showFailure(caught: unknown): void {
-  const message = caught instanceof AllModelsFailedError ? STRINGS.busy : STRINGS.failed;
-  errorRegion.textContent = reflex.hidden ? message : `${message} ${STRINGS.reflexKept}`;
-  results.replaceChildren();
-  clearBusy(results);
+  const message = caught instanceof AllModelsFailedError ? ui.safety.busy : ui.safety.failed;
+  showError(reflex.hidden ? message : `${message} ${ui.safety.reflexKept}`);
+  bridge.failActive();
+}
+
+function showCached(analysis: Analysis): void {
+  for (const stage of STAGES) bridge.set(stage, 'done');
+  show(analysis);
+}
+
+/** Checks the form contents and shows a message when something has to be fixed. */
+function readInput(): { text: string; files: File[] } | null {
+  const files = [...Array.from(fileInput.files ?? []), ...(recorder.file ? [recorder.file] : [])];
+  const text = textInput.value;
+  const meta = files.map(({ name, type, size }) => ({ name, type, size }));
+  const check = validateInput({ text, files: meta }, ui.labels);
+  showError(check.ok ? '' : check.error);
+  return check.ok ? { text, files } : null;
 }
 
 /** Runs Input -> Extract -> Verify -> Act for the current form contents. */
 async function analyse(): Promise<void> {
   if (busy) return;
-  const files = Array.from(fileInput.files ?? []);
-  const text = textInput.value;
-  const meta = files.map((f) => ({ name: f.name, type: f.type, size: f.size }));
-  const check = validateInput({ text, files: meta });
-  errorRegion.textContent = check.ok ? '' : check.error;
-  if (!check.ok) return;
-
-  const cacheKey = files.length === 0 ? text.trim() : null;
-  const cached = cacheKey ? cache.get(cacheKey) : undefined;
-  if (cached) {
-    show(cached, 0, 0);
+  if (recorder.active) {
+    showError(`${ui.labels.stopRecording}.`);
     return;
   }
-
+  const input = readInput();
+  if (!input) return;
+  const cacheKey = input.files.length === 0 ? `${ui.lang}\n${input.text.trim()}` : null;
+  const cached = cacheKey ? cache.get(cacheKey) : undefined;
+  if (cached) {
+    showCached(cached);
+    return;
+  }
+  current = null;
+  results.replaceChildren();
+  bridge.reset();
   updateReflex();
   setBusy(true);
-  renderSkeleton(results);
-  announce(statusRegion, STRINGS.analysing);
+  announce(statusRegion, ui.labels.analysing);
   try {
-    await analyseFresh(text, files, cacheKey);
+    await analyseFresh(input.text, input.files, cacheKey);
   } catch (caught) {
     showFailure(caught);
   } finally {
@@ -166,12 +225,40 @@ async function analyse(): Promise<void> {
   }
 }
 
-setAlertMessage(SMS_DEFAULT_MESSAGE);
+/** Puts the page into a language: fixed text, stored guidance and the current result. */
+function applyLanguage(lang: Lang): void {
+  ui = uiText(lang);
+  document.documentElement.lang = lang;
+  applyStaticText(document, ui);
+  langNote.hidden = ui.safetyLang === lang;
+  langNote.textContent = ui.labels.guidanceInEnglish;
+  for (const radio of document.querySelectorAll<HTMLInputElement>('input[name="lang"]')) {
+    radio.checked = radio.value === lang;
+  }
+  showError('');
+  trustStatus.textContent = '';
+  bridge.setText(ui);
+  recorder.refresh();
+  renderTopics(topics, handlers, ui);
+  if (!reflex.hidden) updateReflex();
+  renderCurrent();
+}
+
+document.querySelector('.lang-switch')?.addEventListener('change', (event) => {
+  if (!(event.target instanceof HTMLInputElement)) return;
+  const lang = toLang(event.target.value);
+  try {
+    localStorage.setItem(LANG_STORAGE_KEY, lang);
+  } catch {
+    // The choice still applies to this visit.
+  }
+  applyLanguage(lang);
+});
 
 trustBtn.addEventListener('click', () => {
-  void alertSomeone(alertMessage, navigator).then((outcome) => {
-    if (outcome === 'copied') trustStatus.textContent = STRINGS.alertCopied;
-    if (outcome === 'failed') trustStatus.textContent = STRINGS.copyFailed;
+  void alertSomeone(alertMessage(), navigator).then((outcome) => {
+    if (outcome === 'copied') trustStatus.textContent = ui.labels.alertCopied;
+    if (outcome === 'failed') trustStatus.textContent = ui.labels.copyFailed;
   });
 });
 
@@ -181,12 +268,19 @@ textInput.addEventListener('input', () => {
   reflexTimer = window.setTimeout(updateReflex, REFLEX_DELAY_MS);
 });
 
+editBtn.addEventListener('click', () => {
+  collapseForm(false);
+  textInput.focus();
+});
+
 form.addEventListener('submit', (event) => {
   event.preventDefault();
   void analyse();
 });
 
 sampleBtn.addEventListener('click', () => {
-  textInput.value = SAMPLE_TEXT;
+  textInput.value = SAMPLE_TEXT[ui.lang];
   void analyse();
 });
+
+applyLanguage(ui.lang);

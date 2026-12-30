@@ -26,6 +26,8 @@ export interface Action {
   type: ActionType;
   title: string;
   instruction: string;
+  /** Model translation for display. The rules and the guidance check read only the English. */
+  localized?: { title: string; instruction: string };
 }
 
 /** The contract every module uses: the structured output of the Extract step. */
@@ -39,6 +41,8 @@ export interface Extraction {
   location_hint: string | null;
   missing_info: string[];
   actions: Action[];
+  /** Model translation for display only. Absent when it was not asked for or was malformed. */
+  localized?: { situation_summary: string; missing_info: string[] };
 }
 
 /**
@@ -58,6 +62,10 @@ export interface Source {
   page?: string;
 }
 
+/** Why an action needs a human check. The wording lives in `src/i18n`. */
+export type ReasonId =
+  'low-confidence' | 'not-checked' | 'not-supported' | 'not-covered' | 'rule-not-found';
+
 /** An action plus the result of the Verify step. */
 export interface VerifiedAction extends Action {
   /** Assigned by the app after parsing, so verdicts never depend on model-supplied numbers. */
@@ -67,14 +75,15 @@ export interface VerifiedAction extends Action {
   ruleId: string | null;
   /** The guidance check's verdict, or null when there was no usable one. */
   verdict: GuidanceVerdictKind | null;
-  reasons: string[];
+  reasons: ReasonId[];
   sources: Source[];
 }
 
+export type RiskFlagId = 'blood-thinner-head-injury' | 'red-flag-symptom' | 'possible-anaphylaxis';
+
 /** A reviewed rule that fired and escalated the result. */
 export interface RiskFlag {
-  id: string;
-  reason: string;
+  id: RiskFlagId;
 }
 
 /** Possible guidance-check verdicts. */

@@ -4,7 +4,12 @@ import type { Extraction } from '../domain/types';
 import { createModel } from './gemini';
 import { runWithFallback } from './model-fallback';
 import { extractionInstruction, wrapUserContent } from './prompts';
-import { EXTRACTION_SCHEMA, parseExtraction, SAFE_FALLBACK } from './schemas';
+import {
+  EXTRACTION_SCHEMA,
+  LOCALIZED_EXTRACTION_SCHEMA,
+  parseExtraction,
+  SAFE_FALLBACK,
+} from './schemas';
 
 /** Dev-only mock mode: constant-folded to false in production so the mock is tree-shaken out. */
 const USE_MOCK = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK === 'true';
@@ -20,6 +25,8 @@ export interface InputFile {
 export interface ExtractInput {
   text: string;
   files: InputFile[];
+  /** Name of the language for the display-only translation; leave out for English only. */
+  translateTo?: string | undefined;
 }
 
 /** Result of the Extract call. */
@@ -49,7 +56,11 @@ export async function extract(input: ExtractInput): Promise<ExtractOutput> {
   if (USE_MOCK) {
     const { mockExtraction } = await import('./mock');
     await new Promise((resolve) => setTimeout(resolve, MOCK_LATENCY_MS));
-    return { extraction: mockExtraction(input.text), model: 'mock', usedSafeFallback: false };
+    return {
+      extraction: mockExtraction(input.text, input.translateTo),
+      model: 'mock',
+      usedSafeFallback: false,
+    };
   }
 
   const { value, model } = await runWithFallback(
@@ -57,10 +68,10 @@ export async function extract(input: ExtractInput): Promise<ExtractOutput> {
     async (name) => {
       const generative = createModel({
         model: name,
-        systemInstruction: extractionInstruction(),
+        systemInstruction: extractionInstruction('medical', input.translateTo),
         generationConfig: {
           responseMimeType: 'application/json',
-          responseSchema: EXTRACTION_SCHEMA,
+          responseSchema: input.translateTo ? LOCALIZED_EXTRACTION_SCHEMA : EXTRACTION_SCHEMA,
         },
       });
       const result = await generative.generateContent(buildParts(input));

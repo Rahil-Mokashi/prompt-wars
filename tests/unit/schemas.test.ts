@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseExtraction, parseVerdicts, SAFE_FALLBACK } from '../../src/ai/schemas';
+import { runRules } from '../../src/domain/verifier';
 import { makeExtraction } from './fixtures';
 
 describe('parseExtraction', () => {
@@ -41,6 +42,38 @@ describe('parseExtraction', () => {
   it('rejects a malformed patient', () => {
     const bad = { ...makeExtraction(), patient: { age: 'old' } };
     expect(parseExtraction(JSON.stringify(bad))).toBeNull();
+  });
+});
+
+describe('display-only translation', () => {
+  const english = makeExtraction({ key_facts: ['Severe chest pain'], missing_info: ['Age'] });
+  const good = {
+    situation_summary: 'हाथ कट गया।',
+    missing_info: ['उम्र'],
+    actions: [{ title: 'दबाएँ', instruction: 'साफ़ कपड़े से दबाएँ।' }],
+  };
+  const parse = (localized: unknown) => parseExtraction(JSON.stringify({ ...english, localized }));
+
+  it('is attached beside the English fields, which stay as they are', () => {
+    const parsed = parse(good);
+    expect(parsed?.situation_summary).toBe(english.situation_summary);
+    expect(parsed?.localized?.situation_summary).toBe('हाथ कट गया।');
+    expect(parsed?.actions[0]?.title).toBe('Press');
+    expect(parsed?.actions[0]?.localized?.title).toBe('दबाएँ');
+  });
+  it('does not stop the escalation rules', () => {
+    expect(runRules(parse(good)!).extraction.severity).toBe('high');
+  });
+  it.each([
+    ['missing', undefined],
+    ['null', null],
+    ['not an object', 'text'],
+    ['too few actions', { ...good, actions: [] }],
+    ['a malformed action', { ...good, actions: [{ title: 1 }] }],
+    ['a wrong summary', { ...good, situation_summary: 5 }],
+    ['a wrong list', { ...good, missing_info: 'none' }],
+  ])('is dropped when %s, leaving the English result', (_name, localized) => {
+    expect(parse(localized)).toEqual(english);
   });
 });
 

@@ -1,98 +1,100 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildActionCards } from '../../src/actions/build-actions';
-import { applyVerdicts, runRules } from '../../src/domain/verifier';
-import { findRule } from '../../src/domain/guidance';
-import { findConcepts, reflexTopics } from '../../src/domain/reflex/reflex';
-import { announce, focusResults } from '../../src/ui/a11y';
-import { STRINGS } from '../../src/ui/i18n';
-import { clearBusy, renderResult, renderSkeleton } from '../../src/ui/render';
-import { renderReflex } from '../../src/ui/reflex-panel';
+import { buildActionPlan } from '../../src/actions/build-actions';
+import { CPR_RATE_RANGE, MS_PER_MINUTE } from '../../src/config';
+import { findRule, GUIDANCE } from '../../src/domain/guidance';
 import type { VerifiedResult } from '../../src/domain/types';
+import { applyVerdicts, runRules } from '../../src/domain/verifier';
+import { uiText, type UiText } from '../../src/i18n';
+import { announce, focusResults } from '../../src/ui/a11y';
+import { Bridge } from '../../src/ui/bridge';
+import { BEAT_MS, Pacer, pacerControl } from '../../src/ui/pacer';
+import { renderReflex, renderTopics } from '../../src/ui/reflex-panel';
+import { renderResult } from '../../src/ui/render';
+import { applyStaticText } from '../../src/ui/static-text';
 import { makeExtraction } from './fixtures';
 
+const EN = uiText('en', false);
+const { labels, safety } = EN;
 const meta = { model: 'test-model', extractMs: 1500, verifyMs: 250 };
 
 function resultFor(overrides = {}, method: 'web' | 'guidance' = 'guidance'): VerifiedResult {
   return { ...runRules(makeExtraction(overrides)), method, reflex: [], checkCompleted: true };
 }
 
-function render(result: VerifiedResult) {
+const buttonNamed = (root: HTMLElement, text: string) =>
+  [...root.querySelectorAll('button')].find((b) => b.textContent === text);
+
+function render(
+  result: VerifiedResult,
+  { ui = EN, all = true }: { ui?: UiText; all?: boolean } = {},
+) {
   const container = document.createElement('section');
   const handlers = { copy: vi.fn(), speak: vi.fn() };
-  renderResult(container, result, buildActionCards(result), meta, handlers);
+  renderResult(container, result, buildActionPlan(result, ui), meta, handlers, ui);
+  if (all) buttonNamed(container, ui.labels.allSteps)?.click();
   return { container, handlers };
 }
 
+/** A result with one step and one verdict for it. */
+function checked(
+  step: { title: string; instruction: string },
+  verdict: 'supported' | 'not_supported',
+  ruleId: string,
+): VerifiedResult {
+  const rules = runRules(
+    makeExtraction({ actions: [{ priority: 1, type: 'first_aid', ...step }] }),
+  );
+  const actions = applyVerdicts(rules.actions, [{ id: 'a1', verdict, ruleId }]);
+  return { ...rules, actions, method: 'guidance', reflex: [], checkCompleted: true };
+}
+
 describe('renderResult', () => {
-  it('renders severity, summary, cards and latency', () => {
+  it('renders severity, summary, steps and latency', () => {
     const { container } = render(resultFor({ severity: 'high' }));
-    expect(container.querySelector('.badge')?.textContent).toBe('HIGH severity');
+    expect(container.querySelector('.badge')?.textContent).toBe('High severity');
     expect(container.textContent).toContain('A man cut his hand.');
     expect(container.querySelectorAll('.card').length).toBeGreaterThan(1);
-    expect(container.textContent).toContain('Extract 1.5 s, verify 0.3 s, model test-model');
+    expect(container.textContent).toContain(labels.timing('1.5', '0.3', 'test-model'));
   });
 
-  it('says "Web verified" only for the web method', () => {
-    expect(render(resultFor({}, 'web')).container.textContent).toContain(STRINGS.webVerified);
-    const guidance = render(resultFor({}, 'guidance')).container.textContent;
-    expect(guidance).toContain(STRINGS.guidanceChecked);
-    expect(guidance).not.toContain(STRINGS.webVerified);
-  });
-
-  it('does not claim a guidance check that did not run', () => {
-    const { container } = render({ ...resultFor(), checkCompleted: false });
-    expect(container.textContent).toContain(STRINGS.checkNotRun);
-    expect(container.textContent).not.toContain(STRINGS.guidanceChecked);
+  it('says how the steps were checked, and never claims a check that did not run', () => {
+    expect(render(resultFor({}, 'web')).container.textContent).toContain(safety.webVerified);
+    const guidance = render(resultFor()).container.textContent;
+    expect(guidance).toContain(safety.guidanceChecked);
+    expect(guidance).not.toContain(safety.webVerified);
+    const failed = render({ ...resultFor(), checkCompleted: false }).container.textContent;
+    expect(failed).toContain(safety.checkNotRun);
+    expect(failed).not.toContain(safety.guidanceChecked);
   });
 
   it('shows the stored passage first and the conflicting AI wording as a warning', () => {
-    const rules = runRules(
-      makeExtraction({
-        actions: [
-          { priority: 1, type: 'first_aid', title: 'Tie it', instruction: 'Tie a tourniquet.' },
-        ],
-      }),
-    );
-    const actions = applyVerdicts(rules.actions, [
-      { id: 'a1', verdict: 'not_supported', ruleId: 'snakebite' },
-    ]);
-    const { container } = render({
-      ...rules,
-      actions,
-      method: 'guidance',
-      reflex: [],
-      checkCompleted: true,
-    });
-    const card = [...container.querySelectorAll('.card')].find((c) =>
-      c.textContent.includes('Tie a tourniquet.'),
-    );
+    const step = { title: 'Tie it', instruction: 'Tie a tourniquet.' };
+    const { container } = render(checked(step, 'not_supported', 'snakebite'));
+    const card = container.querySelector('.card');
     expect(card?.querySelector('h3')?.textContent).toBe('Snakebite');
-    expect(card?.textContent).toContain(`${STRINGS.aiConflict}: Tie it. Tie a tourniquet.`);
+    expect(card?.querySelector('.detail')?.textContent).toBe(findRule('snakebite')?.rule);
+    const warning = card?.querySelector('.conflict')?.textContent;
+    expect(warning).toBe(`${safety.aiConflict}: Tie it. Tie a tourniquet.`);
     expect(card?.textContent).not.toContain('✔');
   });
 
   it('names the document and page in the match badge', () => {
-    const rules = runRules(makeExtraction());
-    const actions = applyVerdicts(rules.actions, [
-      { id: 'a1', verdict: 'supported', ruleId: 'burns' },
-    ]);
-    const { container } = render({
-      ...rules,
-      actions,
-      method: 'guidance',
-      reflex: [],
-      checkCompleted: true,
-    });
+    const step = { title: 'Cool', instruction: 'Cool it.' };
+    const { container } = render(checked(step, 'supported', 'burns'));
     expect(container.textContent).toContain(
       '✔ Matches MoHFW Emergency Care Module for ASHA, p. 16',
     );
+    const link = container.querySelector<HTMLAnchorElement>('.sources a');
+    expect(link?.rel).toBe('noopener noreferrer');
+    expect(link?.href).toMatch(/\.pdf#page=16$/);
   });
 
   it('says so first when reading unchecked advice aloud', () => {
     const { container, handlers } = render(resultFor());
     container.querySelector<HTMLButtonElement>('button[aria-label="Read aloud: Press"]')?.click();
     expect(handlers.speak).toHaveBeenCalledWith(
-      expect.stringMatching(/^Needs human check\. Press/),
+      'Not checked. Press. Press a clean cloth on it.',
+      'en',
     );
   });
 
@@ -104,46 +106,102 @@ describe('renderResult', () => {
     expect(container.textContent).toContain(payload);
   });
 
-  it('labels call links, marks status with text and shows risk flags', () => {
-    const { container } = render(resultFor({ key_facts: ['Severe chest pain'], confidence: 0.2 }));
-    const call = container.querySelector<HTMLAnchorElement>('a[href="tel:112"]');
-    expect(call?.getAttribute('aria-label')).toBe('Call: Call 112 now');
-    expect(container.textContent).toContain(STRINGS.needsCheck);
+  it('shows call links, status in words, risk flags and missing information', () => {
+    const { container } = render(
+      resultFor({ key_facts: ['Severe chest pain'], confidence: 0.2, missing_info: ['Time'] }),
+    );
+    expect(container.querySelector('a[href="tel:112"]')?.textContent).toBe('Call 112 now');
+    expect(container.textContent).toContain(safety.needsCheck);
     expect(container.textContent).toContain('can be life-threatening');
+    expect(container.textContent).toContain('Still unknown: Time');
   });
 
-  it('lists missing information and source links safely', () => {
-    const result = resultFor({ missing_info: ['Time of the fall'] });
-    result.actions[0] = {
-      ...result.actions[0]!,
-      status: 'guidance_match',
-      sources: [
-        { name: 'WHO', url: 'https://www.who.int' },
-        { name: 'NDMA', url: 'https://ndma.gov.in' },
-      ],
-    };
-    const { container } = render(result);
-    expect(container.textContent).toContain('Still unknown: Time of the fall');
-    const link = container.querySelector<HTMLAnchorElement>('.sources a');
-    expect(link?.rel).toBe('noopener noreferrer');
-    expect(container.querySelectorAll('.sources a')).toHaveLength(2);
-  });
-
-  it('wires the copy and read-aloud buttons to the handlers', () => {
+  it('copies the hospital summary', () => {
     const { container, handlers } = render(resultFor());
-    const copy = container.querySelector<HTMLButtonElement>('button[aria-label^="Copy"]');
-    copy?.click();
+    container.querySelector<HTMLButtonElement>('button[aria-label^="Copy"]')?.click();
     expect(handlers.copy).toHaveBeenCalledWith(expect.stringContaining('EMERGENCY HANDOFF'));
-    const speak = container.querySelector<HTMLButtonElement>('button[aria-label^="Read aloud"]');
-    speak?.click();
-    expect(handlers.speak).toHaveBeenCalled();
+  });
+});
+
+describe('one step at a time', () => {
+  it('moves with Next and Back, and moves focus to the new heading', () => {
+    const { container } = render(resultFor({ severity: 'high' }), { all: false });
+    document.body.append(container);
+    const title = () => container.querySelector('.card-now h3')?.textContent;
+    expect(title()).toBe('Call 112 now');
+    expect(container.querySelector('.step-count')?.textContent).toBe('Step 1 of 2');
+    expect(buttonNamed(container, labels.back)?.hidden).toBe(true);
+    buttonNamed(container, labels.next)?.click();
+    expect(title()).toBe('Press');
+    expect(document.activeElement?.textContent).toBe('Press');
+    expect(buttonNamed(container, labels.next)?.hidden).toBe(true);
+    buttonNamed(container, labels.back)?.click();
+    expect(title()).toBe('Call 112 now');
+    buttonNamed(container, labels.allSteps)?.click();
+    expect(container.querySelectorAll('.steps .card')).toHaveLength(2);
+    container.remove();
+  });
+});
+
+describe('languages', () => {
+  const burn = checked({ title: 'Cool', instruction: 'Cool it.' }, 'supported', 'burns');
+  const localized: VerifiedResult = {
+    ...burn,
+    extraction: {
+      ...burn.extraction,
+      localized: { situation_summary: 'हाथ जल गया।', missing_info: [] },
+    },
+  };
+
+  it.each(['hi', 'mr'] as const)(
+    '%s, setting off: labels change, guidance stays English',
+    (lang) => {
+      const ui = uiText(lang, false);
+      const { container } = render(localized, { ui });
+      expect(container.textContent).toContain(ui.labels.situation);
+      const detail = container.querySelector<HTMLElement>('.card .detail');
+      expect(detail?.textContent).toBe(findRule('burns')?.rule);
+      expect(detail?.lang).toBe('en');
+      expect(container.textContent).not.toContain('हाथ जल गया।');
+      expect(container.querySelector('.original')).toBeNull();
+    },
+  );
+
+  it.each(['hi', 'mr'] as const)(
+    '%s, setting on: marks it unreviewed, English one tap away',
+    (lang) => {
+      const ui = uiText(lang, true);
+      const { container } = render(localized, { ui });
+      const card = container.querySelector('.card');
+      expect(card?.querySelector('.detail')?.textContent).not.toBe(findRule('burns')?.rule);
+      expect(card?.querySelector('.original summary')?.textContent).toContain(
+        ui.labels.notReviewed,
+      );
+      expect(card?.querySelector('.original p')?.textContent).toContain(findRule('burns')?.rule);
+      expect(container.textContent).toContain('हाथ जल गया।');
+    },
+  );
+
+  it('marks English safety text as English inside a Hindi page', () => {
+    const root = document.createElement('div');
+    root.innerHTML =
+      '<a data-safety="callNow"></a><p data-label="tagline"></p><section data-label-aria="results"></section>';
+    applyStaticText(root, uiText('hi', false));
+    const call = root.querySelector<HTMLElement>('a');
+    expect(call?.textContent).toBe('Call 112 now');
+    expect(call?.lang).toBe('en');
+    expect(root.querySelector('p')?.textContent).toBe(uiText('hi').labels.tagline);
+    expect(root.querySelector('section')?.getAttribute('aria-label')).toBe('नतीजे');
+    applyStaticText(root, uiText('hi', true));
+    expect(call?.textContent).toContain('112');
+    expect(call?.hasAttribute('lang')).toBe(false);
   });
 });
 
 describe('renderReflex', () => {
-  const panel = (text: string) => {
+  const panel = (text: string, ui = EN) => {
     const container = document.createElement('section');
-    const shown = renderReflex(container, text, { copy: vi.fn(), speak: vi.fn() });
+    const shown = renderReflex(container, text, { copy: vi.fn(), speak: vi.fn() }, ui);
     return { container, shown };
   };
   it('shows stored guidance, worded as what the person mentioned', () => {
@@ -154,6 +212,11 @@ describe('renderReflex', () => {
     );
     expect(container.textContent).toContain(findRule('not-breathing')?.rule);
     expect(container.textContent).not.toMatch(/detected|diagnos/i);
+  });
+  it('understands Hindi with translations off, and answers in English with 112', () => {
+    const { container } = panel('सीने में दर्द, सांस नहीं ले रहा', uiText('hi', false));
+    expect(container.textContent).toContain('chest pain. If this is happening now, call 112.');
+    expect(container.textContent).toContain(findRule('not-breathing')?.rule);
   });
   it('points to 112 when there is no stored passage for a red flag', () => {
     const { container } = panel('chest pain');
@@ -168,30 +231,85 @@ describe('renderReflex', () => {
       expect(container.childElementCount).toBe(0);
     }
   });
-});
-
-describe('stored guidance in the result', () => {
-  it('adds what the AI missed and puts it before the AI steps', () => {
-    const result = {
-      ...resultFor(),
-      reflex: reflexTopics(findConcepts('saans nahi le raha, not unconscious')),
-    };
-    const titles = buildActionCards(result).map((card) => card.title);
-    const at = (title: string) => titles.indexOf(title);
-    expect(at('Not breathing, no response')).toBeGreaterThan(0);
-    expect(at('Not breathing, no response')).toBeLessThan(at('Press'));
-    expect(at('Unconscious but breathing')).toBeGreaterThan(at('Press'));
+  it('lists every stored topic', () => {
+    const container = document.createElement('section');
+    renderTopics(container, { copy: vi.fn(), speak: vi.fn() }, EN);
+    expect(container.querySelectorAll('details.topic')).toHaveLength(GUIDANCE.length);
+    expect(container.textContent).not.toContain('You mentioned');
   });
 });
 
-describe('skeleton and busy state', () => {
-  it('shows a skeleton and sets aria-busy, then clears it', () => {
-    const container = document.createElement('section');
-    renderSkeleton(container);
-    expect(container.querySelectorAll('.skeleton').length).toBeGreaterThan(0);
-    expect(container.getAttribute('aria-busy')).toBe('true');
-    clearBusy(container);
-    expect(container.hasAttribute('aria-busy')).toBe(false);
+describe('Bridge', () => {
+  it('shows only what was reported, in words as well as colour', () => {
+    const list = document.createElement('ol');
+    const bridge = new Bridge(list, EN);
+    const states = () => [...list.children].map((li) => (li as HTMLElement).dataset.state);
+    expect(states()).toEqual(['idle', 'idle', 'idle', 'idle']);
+    bridge.set('heard', 'done');
+    bridge.set('understood', 'active');
+    expect(states()).toEqual(['done', 'active', 'idle', 'idle']);
+    expect(list.textContent).toContain('Heard: done');
+    bridge.failActive();
+    expect(states()).toEqual(['done', 'failed', 'idle', 'idle']);
+    expect(list.textContent).toContain('Understood: did not finish');
+    bridge.setText(uiText('mr', false));
+    expect(list.textContent).toContain('ऐकले');
+    bridge.reset();
+    expect(states()).toEqual(['idle', 'idle', 'idle', 'idle']);
+  });
+});
+
+describe('Pacer', () => {
+  it('beats inside the sourced 100 to 120 range', () => {
+    expect(MS_PER_MINUTE / BEAT_MS).toBeGreaterThanOrEqual(CPR_RATE_RANGE.min);
+    expect(MS_PER_MINUTE / BEAT_MS).toBeLessThanOrEqual(CPR_RATE_RANGE.max);
+  });
+  it('does not drift when timers fire late', () => {
+    let clock = 0;
+    let pending: (() => void) | null = null;
+    let due = 0;
+    const beats: number[] = [];
+    const pacer = new Pacer((count) => beats.push(count), {
+      now: () => clock,
+      setTimer: (callback, delay) => {
+        pending = callback;
+        due = clock + delay;
+        return 1;
+      },
+      clearTimer: () => (pending = null),
+    });
+    pacer.start();
+    pacer.start();
+    for (let i = 0; i < 110; i += 1) {
+      clock = due + 20;
+      pending!();
+    }
+    expect(beats).toHaveLength(111);
+    expect(clock).toBeCloseTo(MS_PER_MINUTE + 20, 0);
+    pacer.stop();
+    expect(pacer.running).toBe(false);
+    expect(pending).toBeNull();
+  });
+  it('starts only on tap, toggles, and stops when it leaves the page', () => {
+    vi.useFakeTimers();
+    const control = pacerControl(EN);
+    document.body.append(control);
+    const count = () => control.querySelector('.pacer-count')?.textContent;
+    vi.advanceTimersByTime(3000);
+    expect(count()).toBe('0');
+    const toggle = control.querySelector('button')!;
+    toggle.click();
+    vi.advanceTimersByTime(BEAT_MS * 2 + 1);
+    expect(count()).toBe('3');
+    expect(toggle.textContent).toBe(labels.pacerStop);
+    toggle.click();
+    vi.advanceTimersByTime(3000);
+    expect(count()).toBe('3');
+    toggle.click();
+    control.remove();
+    vi.advanceTimersByTime(3000);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
   });
 });
 

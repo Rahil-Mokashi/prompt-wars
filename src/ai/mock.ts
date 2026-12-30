@@ -60,8 +60,21 @@ const FAIL_MARKER = '[mock-fail]';
 /**
  * Dev-only stand-in for the Extract call.
  * @param text - user text; the fail marker makes the call throw
+ * @param translateTo - when set, a clearly fake translation is added so its display can be seen
  */
-export function mockExtraction(text: string): Extraction {
+export function mockExtraction(text: string, translateTo?: string): Extraction {
   if (text.includes(FAIL_MARKER)) throw new Error('Mock failure requested.');
-  return MOCK_EXTRACTION;
+  if (!translateTo) return MOCK_EXTRACTION;
+  const fake = (value: string): string => `(${translateTo}) ${value}`;
+  return {
+    ...MOCK_EXTRACTION,
+    localized: {
+      situation_summary: fake(MOCK_EXTRACTION.situation_summary),
+      missing_info: MOCK_EXTRACTION.missing_info.map(fake),
+    },
+    actions: MOCK_EXTRACTION.actions.map((action) => ({
+      ...action,
+      localized: { title: fake(action.title), instruction: fake(action.instruction) },
+    })),
+  };
 }

@@ -49,13 +49,42 @@ export const MAPS_SEARCH_URL = 'https://www.google.com/maps/search/?api=1&query=
 
 /** Longest prefilled SMS body, in characters. */
 export const SMS_MAX_CHARS = 300;
-/** SMS body used before any analysis has run. */
-export const SMS_DEFAULT_MESSAGE = 'Emergency. I cannot speak on a call. Please send help.';
 
 /** Simulated model latency in dev mock mode. */
 export const MOCK_LATENCY_MS = 700;
-/** Number of placeholder blocks in the loading skeleton. */
-export const SKELETON_BLOCKS = 3;
+/**
+ * THE TRANSLATION SWITCH. Off by default.
+ *
+ * The Hindi and Marathi first-aid guidance was written by a machine. While this is off, people who
+ * choose those languages see translated buttons and labels, but every safety text (first-aid
+ * steps, warnings, call instructions) stays in English, and Gemini is not asked for translations.
+ *
+ * Turn it on by building with VITE_SHOW_TRANSLATED_GUIDANCE=true, only after a fluent reader has
+ * gone through docs/translation-review.md. Escalation rules work the same in both states.
+ */
+export const SHOW_TRANSLATED_GUIDANCE = import.meta.env.VITE_SHOW_TRANSLATED_GUIDANCE === 'true';
+/** Local storage key that remembers the chosen language. Nothing else is stored. */
+export const LANG_STORAGE_KEY = 'sankat-setu-lang';
+
+/** Longest voice recording, in seconds. */
+export const RECORDING_MAX_SECONDS = 90;
+/**
+ * Recording formats, best first. Only formats already accepted for upload: the installed Firebase
+ * AI documentation does not list audio/mp4, so browsers that record nothing else get no button.
+ */
+export const RECORDING_MIME_TYPES: readonly string[] = [
+  'audio/webm;codecs=opus',
+  'audio/webm',
+  'audio/ogg;codecs=opus',
+];
+
+/** Chest compression rate range in the MoHFW ASHA module, p. 43. */
+export const CPR_RATE_RANGE = { min: 100, max: 120 } as const;
+/** Beats a minute for the push rhythm, in the middle of the sourced range. */
+export const CPR_RATE = 110;
+/** Milliseconds in one minute. */
+export const MS_PER_MINUTE = 60_000;
+
 /** Pause in typing before stored guidance is looked up. */
 export const REFLEX_DELAY_MS = 200;
 /** Delay that lets screen readers re-announce an identical live-region message. */
@@ -67,8 +96,8 @@ export const MS_PER_SECOND = 1000;
 /** Priority of the Call 112 action the rules add; sorts before model actions. */
 export const CALL_ACTION_PRIORITY = 0;
 
-/** Language tag for read-aloud; the browser picks a matching voice when one is installed. */
-export const SPEECH_LANG = 'en-IN';
+/** Language tags for read-aloud. */
+export const SPEECH_LANGS = { en: 'en-IN', hi: 'hi-IN', mr: 'mr-IN' } as const;
 /** Delay between cancelling speech and starting a new utterance; Chrome drops an immediate speak(). */
 export const SPEECH_START_DELAY_MS = 50;
 

@@ -1,5 +1,6 @@
 import { IMAGE_JPEG_QUALITY, IMAGE_MAX_DIMENSION } from '../config';
 import type { InputFile } from '../ai/extract';
+import { baseMimeType } from './validate';
 
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -42,5 +43,5 @@ export async function prepareFile(file: File): Promise<InputFile> {
     const blob = await downscale(file);
     return { mimeType: 'image/jpeg', data: await blobToBase64(blob) };
   }
-  return { mimeType: file.type, data: await blobToBase64(file) };
+  return { mimeType: baseMimeType(file.type), data: await blobToBase64(file) };
 }

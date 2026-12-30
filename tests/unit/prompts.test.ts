@@ -28,6 +28,13 @@ describe('extractionInstruction', () => {
     expect(text).toContain('Never suggest stopping or changing prescribed medicine');
   });
 
+  it('keeps the main fields in English and asks for a translation only when wanted', () => {
+    expect(extractionInstruction()).toContain('Write every field in English');
+    expect(extractionInstruction()).not.toContain('localized');
+    expect(extractionInstruction('medical', 'Hindi')).toContain('Hindi translations');
+    expect(extractionInstruction('medical', 'Hindi')).toContain('Write every field in English');
+  });
+
   it('includes the domain pack hint', () => {
     expect(extractionInstruction('medical')).toContain('medical emergency');
   });

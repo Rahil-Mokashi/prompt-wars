@@ -9,31 +9,25 @@ const NEGATION_REACH = 2;
 const NEGATION_BEFORE = new Set(['no', 'not', 'isnt', 'without', 'never', 'nor', 'wasnt']);
 const NEGATION_AFTER = new Set(['nahi', 'nahiye', 'नहीं', 'नाही', 'नाहीये']);
 
-/** What a concept shows: a short name for it, and the stored guidance rule, if there is one. */
-interface ConceptInfo {
-  label: string;
-  ruleId: string | null;
-}
-
-/** English names, used as "You mentioned: ...". */
-export const CONCEPT_INFO: Readonly<Record<Concept, ConceptInfo>> = {
-  'not-breathing': { label: 'not breathing', ruleId: 'not-breathing' },
-  choking: { label: 'choking', ruleId: 'choking' },
-  unconscious: { label: 'unconscious', ruleId: 'unconscious' },
-  'severe-bleeding': { label: 'heavy bleeding', ruleId: 'bleeding' },
-  anaphylaxis: { label: 'swollen throat or tongue', ruleId: null },
-  'chest-pain': { label: 'chest pain', ruleId: null },
-  stroke: { label: 'signs of a stroke', ruleId: null },
-  seizure: { label: 'a seizure', ruleId: null },
-  'breathing-difficulty': { label: 'trouble breathing', ruleId: null },
-  snakebite: { label: 'a snakebite', ruleId: 'snakebite' },
-  'head-injury': { label: 'a head injury', ruleId: 'head-injury' },
-  bleeding: { label: 'bleeding', ruleId: 'bleeding' },
-  burns: { label: 'a burn', ruleId: 'burns' },
-  'heat-illness': { label: 'heatstroke', ruleId: 'heat-illness' },
-  fracture: { label: 'a broken bone', ruleId: 'fracture' },
-  flood: { label: 'a flood', ruleId: 'flood' },
-  'blood-thinner': { label: 'a blood thinner', ruleId: null },
+/** Stored guidance rule for each concept, or null when there is none and the advice is to call. */
+export const CONCEPT_RULES: Readonly<Record<Concept, string | null>> = {
+  'not-breathing': 'not-breathing',
+  choking: 'choking',
+  unconscious: 'unconscious',
+  'severe-bleeding': 'bleeding',
+  anaphylaxis: null,
+  'chest-pain': null,
+  stroke: null,
+  seizure: null,
+  'breathing-difficulty': null,
+  snakebite: 'snakebite',
+  'head-injury': 'head-injury',
+  bleeding: 'bleeding',
+  burns: 'burns',
+  'heat-illness': 'heat-illness',
+  fracture: 'fracture',
+  flood: 'flood',
+  'blood-thinner': null,
 };
 
 /** A concept found in the text. */
@@ -172,7 +166,7 @@ export interface ReflexTopic {
 export function reflexTopics(hits: readonly ReflexHit[]): ReflexTopic[] {
   const topics = new Map<string, ReflexTopic>();
   for (const { concept, negated } of hits) {
-    const { ruleId } = CONCEPT_INFO[concept];
+    const ruleId = CONCEPT_RULES[concept];
     if (ruleId && !topics.has(ruleId)) topics.set(ruleId, { ruleId, concept, negated });
   }
   return [...topics.values()];

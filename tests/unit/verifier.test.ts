@@ -41,6 +41,13 @@ describe('runRules', () => {
     const result = runRules(makeExtraction({ severity: 'high' }));
     expect(result.actions.some((a) => a.type === 'call')).toBe(true);
   });
+  it('keeps the id of every model action when it adds a call', () => {
+    const { actions } = runRules(makeExtraction({ severity: 'high' }));
+    expect(actions.map((a) => [a.id, a.title])).toEqual([
+      ['call', 'Call 112 now'],
+      ['a1', 'Press'],
+    ]);
+  });
   it('does not duplicate an existing call action', () => {
     const e = makeExtraction({
       severity: 'critical',

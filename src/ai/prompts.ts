@@ -15,15 +15,28 @@ const SAFETY_RULES =
   `situation include an action of type "call" for ${EMERGENCY_NUMBER} or ${AMBULANCE_NUMBER}. Keep titles short and ` +
   'instructions in plain, simple language. If information is missing, list it in missing_info.';
 
+/** The escalation rules and the guidance check read English, so the main fields stay in English. */
+const ENGLISH_FIELDS =
+  'The input may be in Hindi, Marathi, English or a mix, in any script. Write every field in ' +
+  'English whatever the input language, keep negations exactly, and write medicine names in Latin letters.';
+
 /**
  * System instruction for the single extraction call.
  * @param pack - domain pack id
+ * @param translateTo - language name for the display-only `localized` block, when wanted
  */
-export function extractionInstruction(pack: PackId = 'medical'): string {
+export function extractionInstruction(pack: PackId = 'medical', translateTo?: string): string {
   return [
     'You turn messy emergency input (text, photos, documents, audio) into structured JSON.',
     getPack(pack).promptHint,
     SAFETY_RULES,
+    ENGLISH_FIELDS,
+    ...(translateTo
+      ? [
+          `Also fill "localized" with ${translateTo} translations of situation_summary, missing_info ` +
+            'and every action (same order, same meaning, nothing added).',
+        ]
+      : []),
     INJECTION_GUARD,
   ].join('\n');
 }

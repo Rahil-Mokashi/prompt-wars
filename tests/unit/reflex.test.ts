@@ -8,7 +8,7 @@ import {
   type LexiconForm,
 } from '../../src/domain/reflex/lexicon';
 import { normalize } from '../../src/domain/reflex/normalize';
-import { CONCEPT_INFO, findConcepts, reflexTopics } from '../../src/domain/reflex/reflex';
+import { CONCEPT_RULES, findConcepts, reflexTopics } from '../../src/domain/reflex/reflex';
 import { findRule, GUIDANCE } from '../../src/domain/guidance';
 import { runRules } from '../../src/domain/verifier';
 import { makeExtraction } from './fixtures';
@@ -217,10 +217,10 @@ describe('findConcepts', () => {
       for (const form of LEXICON_FORMS) {
         expect(LEXICON[concept][form].length, `${concept}/${form}`).toBeGreaterThan(0);
       }
-      const { ruleId } = CONCEPT_INFO[concept];
+      const ruleId = CONCEPT_RULES[concept];
       if (ruleId) expect(findRule(ruleId)).toBeDefined();
     }
-    const covered = new Set(CONCEPTS.map((concept) => CONCEPT_INFO[concept].ruleId));
+    const covered = new Set(CONCEPTS.map((concept) => CONCEPT_RULES[concept]));
     for (const rule of GUIDANCE) expect(covered.has(rule.id), rule.id).toBe(true);
   });
   it('lists each guidance rule once', () => {

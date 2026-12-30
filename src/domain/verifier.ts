@@ -11,6 +11,7 @@ import type {
   ActionType,
   Extraction,
   GuidanceVerdict,
+  ReasonId,
   RiskFlag,
   Severity,
   Source,
@@ -22,9 +23,6 @@ export interface RuleCheck {
   actions: VerifiedAction[];
   flags: RiskFlag[];
 }
-
-/** Reason shown when the guidance check gave no usable verdict for an action. */
-const NOT_CHECKED = 'This could not be checked automatically.';
 
 /** Action types that carry advice, so their text must be compared with the guidance. */
 const ADVICE_TYPES: readonly ActionType[] = ['first_aid', 'monitor'];
@@ -62,22 +60,25 @@ export function runRules(extraction: Extraction, rawText = ''): RuleCheck {
   const { severity, flags } = applyRiskFlags(extraction, rawText);
   const escalated: Extraction = { ...extraction, severity };
 
-  const actions: Action[] = [...extraction.actions];
+  // Ids come first, so an action the app adds below never shifts the ids of the others.
+  const actions: (Action & { id: string })[] = extraction.actions.map((action, index) => ({
+    ...action,
+    id: `a${index + 1}`,
+  }));
   if (needsCall(severity) && !actions.some((a) => a.type === 'call')) {
-    actions.push(callAction());
+    actions.push({ ...callAction(), id: 'call' });
   }
 
   const lowConfidence = extraction.confidence < LOW_CONFIDENCE_THRESHOLD;
   const verified = actions
     .sort((a, b) => a.priority - b.priority)
-    .map<VerifiedAction>((action, index) => {
-      const reasons: string[] = [];
+    .map<VerifiedAction>((action) => {
+      const reasons: ReasonId[] = [];
       if (lowConfidence && needsGuidanceCheck(action)) {
-        reasons.push('The AI was not confident about this situation.');
+        reasons.push('low-confidence');
       }
       return {
         ...action,
-        id: `a${index + 1}`,
         ruleId: null,
         verdict: null,
         status: reasons.length > 0 ? 'needs_human_check' : 'unchecked',
@@ -89,7 +90,11 @@ export function runRules(extraction: Extraction, rawText = ''): RuleCheck {
   return { extraction: escalated, actions: verified, flags };
 }
 
-function flagForCheck(action: VerifiedAction, reason: string, rule?: GuidanceRule): VerifiedAction {
+function flagForCheck(
+  action: VerifiedAction,
+  reason: ReasonId,
+  rule?: GuidanceRule,
+): VerifiedAction {
   return {
     ...action,
     status: 'needs_human_check',
@@ -122,12 +127,12 @@ function applyVerdict(
   const rule = findRule(ruleId);
   const checked = { ...action, verdict };
   if (verdict === 'not_supported') {
-    return flagForCheck(checked, 'The AI suggestion does not match our safety guidance.', rule);
+    return flagForCheck(checked, 'not-supported', rule);
   }
   if (verdict === 'not_covered') {
-    return flagForCheck(checked, 'Our built-in guidance does not cover this. Ask a professional.');
+    return flagForCheck(checked, 'not-covered');
   }
-  if (!rule) return flagForCheck(checked, 'The matching guidance rule was not found.');
+  if (!rule) return flagForCheck(checked, 'rule-not-found');
   return markSupported(checked, rule, extraSources);
 }
 
@@ -149,7 +154,7 @@ export function applyVerdicts(
     if (!needsGuidanceCheck(action)) return action;
     const own = (verdicts ?? []).filter((verdict) => verdict.id === action.id);
     const [verdict] = own;
-    if (!verdict || own.length > 1) return flagForCheck(action, NOT_CHECKED);
+    if (!verdict || own.length > 1) return flagForCheck(action, 'not-checked');
     return applyVerdict(action, verdict, extraSources);
   });
 }

@@ -3,6 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#0b4a52" />
     <meta
       name="description"
       content="Sankat Setu turns messy emergency input into prioritised first steps you can tap, and shows what was checked."
@@ -11,37 +13,55 @@
     <title>Sankat Setu: emergency bridge for India</title>
   </head>
   <body>
-    <a class="skip-link" href="#main">Skip to main content</a>
+    <a class="skip-link" href="#main" data-label="skipLink">Skip to main content</a>
     <header class="site-header">
-      <h1>Sankat Setu</h1>
-      <p class="tagline">
-        Tell us what is happening. Get first steps you can tap, and see what was checked.
-      </p>
-      <a class="btn btn-emergency" href="tel:112">Call 112 now</a>
-      <section class="silent-help" aria-labelledby="silent-title">
-        <h2 id="silent-title">Can't speak on a call?</h2>
-        <p>
-          You can try a text to <strong>112</strong>. It may not work in every state, so call if you
-          can, or ask someone near you to call.
-        </p>
-        <div class="button-row">
-          <a id="sms-link" class="btn btn-primary" href="sms:112">Text 112</a>
-          <button id="trust-btn" class="btn btn-secondary" type="button">
-            Alert someone you trust
-          </button>
-        </div>
-        <p id="trust-status" class="meta" role="status"></p>
-      </section>
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 48 32" aria-hidden="true" focusable="false">
+          <path d="M2 28V14M46 28V14M2 16h44M6 28a8 8 0 0 1 16 0M26 28a8 8 0 0 1 16 0" />
+        </svg>
+        <h1>Sankat Setu</h1>
+      </div>
+      <fieldset class="lang-switch">
+        <legend class="visually-hidden" data-label="language">Language</legend>
+        <label><input type="radio" name="lang" value="en" /><span lang="en">English</span></label>
+        <label><input type="radio" name="lang" value="hi" /><span lang="hi">हिन्दी</span></label>
+        <label><input type="radio" name="lang" value="mr" /><span lang="mr">मराठी</span></label>
+      </fieldset>
+      <div class="call-bar">
+        <a class="btn btn-emergency" href="tel:112" data-safety="callNow">Call 112 now</a>
+      </div>
     </header>
 
     <main id="main" tabindex="-1">
+      <p id="lang-note" class="note" hidden></p>
       <form id="input-form" novalidate>
+        <p class="tagline" data-label="tagline">
+          Tell us what is happening. Get first steps, and see what was checked.
+        </p>
         <div class="field">
-          <label for="text-input">Describe the situation, or paste a prescription or alert</label>
-          <textarea id="text-input" rows="5" maxlength="5000" autocomplete="off"></textarea>
+          <label for="text-input" data-label="inputLabel">What is happening?</label>
+          <textarea id="text-input" rows="4" maxlength="5000" autocomplete="off"></textarea>
+        </div>
+        <section id="reflex" class="reflex" data-label-aria="reflexTitle" hidden></section>
+        <div id="recorder" class="field recorder" hidden>
+          <button id="record-btn" class="btn btn-secondary" type="button">Record your voice</button>
+          <p id="record-status" class="meta"></p>
+          <div id="playback" class="playback" hidden>
+            <audio id="record-audio" controls></audio>
+            <button
+              id="record-delete"
+              class="btn btn-secondary"
+              type="button"
+              data-label="deleteRecording"
+            >
+              Delete recording
+            </button>
+          </div>
         </div>
         <div class="field">
-          <label for="file-input">Add photos, PDFs or audio (up to 5 files, 10 MB each)</label>
+          <label for="file-input" data-label="filesLabel">
+            Add photos, PDFs or audio (up to 5 files, 10 MB each)
+          </label>
           <input
             id="file-input"
             type="file"
@@ -50,21 +70,48 @@
           />
         </div>
         <div class="button-row">
-          <button id="analyse-btn" class="btn btn-primary" type="submit">Analyse</button>
-          <button id="sample-btn" class="btn btn-secondary" type="button">Try a sample</button>
+          <button id="analyse-btn" class="btn btn-primary" type="submit" data-label="analyse">
+            Get help steps
+          </button>
+          <button id="sample-btn" class="btn btn-secondary" type="button" data-label="sample">
+            Try a sample
+          </button>
         </div>
       </form>
+      <button id="edit-btn" class="edit-row" type="button" hidden>
+        <span data-label="edit">Edit what you told us</span>
+        <span id="edit-excerpt" class="edit-excerpt"></span>
+      </button>
 
+      <ol id="bridge" class="bridge"></ol>
       <div id="status" class="visually-hidden" role="status" aria-live="polite"></div>
       <div id="error" role="alert"></div>
-      <section id="reflex" aria-label="Stored first steps" hidden></section>
-      <section id="results" aria-label="Results" tabindex="-1"></section>
+      <section id="results" data-label-aria="results" tabindex="-1"></section>
+
+      <section class="silent-help" aria-labelledby="silent-title">
+        <h2 id="silent-title" data-label="silentTitle">Can't speak on a call?</h2>
+        <p data-safety="silentText">
+          You can try a text to 112. It may not work in every state, so call if you can, or ask
+          someone near you to call.
+        </p>
+        <div class="button-row">
+          <a id="sms-link" class="btn btn-secondary" href="sms:112" data-label="textButton">
+            Text 112
+          </a>
+          <button id="trust-btn" class="btn btn-secondary" type="button" data-label="trustButton">
+            Alert someone you trust
+          </button>
+        </div>
+        <p id="trust-status" class="meta" role="status"></p>
+      </section>
+
+      <section id="topics" class="topics" data-label-aria="topicsTitle"></section>
     </main>
 
     <footer class="site-footer">
-      <p>
-        Sankat Setu gives first steps only. It does not diagnose and is not a substitute for a
-        doctor or emergency services. In an emergency always call 112.
+      <p data-safety="disclaimer">
+        Sankat Setu gives first steps only. It does not diagnose, is not connected to 112, and is
+        not a substitute for a doctor or emergency services. In an emergency always call 112.
       </p>
     </footer>
     <script type="module" src="/src/main.ts"></script>

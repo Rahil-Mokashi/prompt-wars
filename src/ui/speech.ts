@@ -1,4 +1,5 @@
-import { SPEECH_LANG, SPEECH_START_DELAY_MS } from '../config';
+import { SPEECH_LANGS, SPEECH_START_DELAY_MS } from '../config';
+import type { Lang } from '../i18n/types';
 
 /** Browser speech APIs, injectable so the logic can be tested without a real engine. */
 export interface SpeechDeps {
@@ -8,8 +9,7 @@ export interface SpeechDeps {
 }
 
 /**
- * Picks an installed voice for the language, if any. An empty voice list is normal in Chrome
- * until voices load, so the caller falls back to the default voice.
+ * Picks an installed voice for the language, if any.
  * @param voices - voices reported by the browser
  * @param lang - BCP 47 language tag
  */
@@ -17,10 +17,12 @@ export function pickVoice(
   voices: SpeechSynthesisVoice[],
   lang: string,
 ): SpeechSynthesisVoice | undefined {
+  // Android reports "hi_IN" where the standard form is "hi-IN".
+  const tag = (voice: SpeechSynthesisVoice): string => voice.lang.replace('_', '-');
   const base = lang.split('-')[0] ?? lang;
   return (
-    voices.find((voice) => voice.lang === lang) ??
-    voices.find((voice) => voice.lang.startsWith(base))
+    voices.find((voice) => tag(voice) === lang) ??
+    voices.find((voice) => tag(voice).split('-')[0] === base)
   );
 }
 
@@ -40,20 +42,34 @@ export function browserSpeechDeps(): SpeechDeps | null {
 
 /**
  * Reads text aloud. Cancels only if something is already speaking, then starts after a short
- * delay because Chrome drops a speak() issued right after cancel().
+ * delay because Chrome drops a speak() issued right after cancel(). Hindi and Marathi are never
+ * read with a voice for another language: the caller is told instead.
  * @param text - text to read
+ * @param lang - language the text is written in
+ * @param onNoVoice - called when speech or a voice for the language is missing
  * @param deps - speech APIs; defaults to the browser's
- * @returns false when speech is not supported
  */
-export function speak(text: string, deps: SpeechDeps | null = browserSpeechDeps()): boolean {
-  if (!deps) return false;
+export function speak(
+  text: string,
+  lang: Lang,
+  onNoVoice: () => void,
+  deps: SpeechDeps | null = browserSpeechDeps(),
+): void {
+  if (!deps) {
+    onNoVoice();
+    return;
+  }
   if (deps.synth.speaking || deps.synth.pending) deps.synth.cancel();
   deps.schedule(() => {
+    const voice = pickVoice(deps.synth.getVoices(), SPEECH_LANGS[lang]);
+    // Chrome may report no voices until they load; its default voice can still read English.
+    if (!voice && lang !== 'en') {
+      onNoVoice();
+      return;
+    }
     const utterance = deps.createUtterance(text);
-    utterance.lang = SPEECH_LANG;
-    const voice = pickVoice(deps.synth.getVoices(), SPEECH_LANG);
+    utterance.lang = SPEECH_LANGS[lang];
     if (voice) utterance.voice = voice;
     deps.synth.speak(utterance);
   }, SPEECH_START_DELAY_MS);
-  return true;
 }

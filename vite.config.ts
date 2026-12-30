@@ -1,6 +1,8 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  // Set only by playwright.config.ts, for its second dev server.
+  cacheDir: process.env.VITE_CACHE_DIR ?? 'node_modules/.vite',
   test: {
     environment: 'jsdom',
     include: ['tests/unit/**/*.test.ts'],

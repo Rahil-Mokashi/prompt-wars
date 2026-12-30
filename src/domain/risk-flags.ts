@@ -1,10 +1,15 @@
 import type { Concept } from './reflex/lexicon';
 import { findConcepts } from './reflex/reflex';
-import { SEVERITIES, type Extraction, type RiskFlag, type Severity } from './types';
+import {
+  SEVERITIES,
+  type Extraction,
+  type RiskFlag,
+  type RiskFlagId,
+  type Severity,
+} from './types';
 
 interface FlagRule {
-  id: string;
-  reason: string;
+  id: RiskFlagId;
   floor: Severity;
   matches: (evidence: Evidence) => boolean;
 }
@@ -42,7 +47,6 @@ const ANAPHYLAXIS = /anaphyla|throat swelling|swollen throat|swollen tongue|alle
 const RULES: readonly FlagRule[] = [
   {
     id: 'blood-thinner-head-injury',
-    reason: 'Head injury while taking a blood thinner can cause bleeding inside the head.',
     floor: 'critical',
     matches: ({ text, meds, mentions }) =>
       (HEAD_INJURY.test(text) || mentions.has('head-injury')) &&
@@ -50,14 +54,12 @@ const RULES: readonly FlagRule[] = [
   },
   {
     id: 'red-flag-symptom',
-    reason: 'The described symptoms can be life-threatening and need emergency care.',
     floor: 'high',
     matches: ({ text, mentions }) =>
       RED_FLAG_SYMPTOMS.test(text) || mentionsAny(mentions, RED_FLAG_CONCEPTS),
   },
   {
     id: 'possible-anaphylaxis',
-    reason: 'Swelling of the throat or tongue after an allergic trigger can block breathing.',
     floor: 'critical',
     matches: ({ text, mentions }) =>
       mentions.has('anaphylaxis') || (ANAPHYLAXIS.test(text) && /throat|tongue|breath/.test(text)),
@@ -97,7 +99,7 @@ export function applyRiskFlags(
   const flags: RiskFlag[] = [];
   for (const rule of RULES) {
     if (rule.matches(evidence)) {
-      flags.push({ id: rule.id, reason: rule.reason });
+      flags.push({ id: rule.id });
       severity = maxSeverity(severity, rule.floor);
     }
   }

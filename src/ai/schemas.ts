@@ -63,6 +63,34 @@ export const EXTRACTION_SCHEMA: SchemaRequest = {
   ],
 };
 
+/**
+ * Extraction schema with an extra display-only translation block. Used only when translated
+ * safety text is switched on.
+ */
+export const LOCALIZED_EXTRACTION_SCHEMA: SchemaRequest = {
+  ...EXTRACTION_SCHEMA,
+  properties: {
+    ...EXTRACTION_SCHEMA.properties,
+    localized: {
+      type: 'object',
+      nullable: true,
+      properties: {
+        situation_summary: STR,
+        missing_info: STR_LIST,
+        actions: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { title: STR, instruction: STR },
+            required: ['title', 'instruction'],
+          },
+        },
+      },
+      required: ['situation_summary', 'missing_info', 'actions'],
+    },
+  },
+};
+
 /** Response schema for the guidance check. */
 export const VERDICT_SCHEMA: SchemaRequest = {
   type: 'object',
@@ -188,6 +216,32 @@ function hasValidFields(raw: Json): raw is Json & ScalarFields {
 }
 
 /**
+ * Adds the display-only translation when it is complete and lines up with the English actions.
+ * Anything malformed is dropped as a whole, which leaves the English in place.
+ */
+function withLocalized(extraction: Extraction, value: unknown): Extraction {
+  if (!isObject(value) || !Array.isArray(value.actions)) return extraction;
+  const { situation_summary, missing_info } = value;
+  const texts = value.actions.map((item: unknown) =>
+    isObject(item) && typeof item.title === 'string' && typeof item.instruction === 'string'
+      ? { title: item.title, instruction: item.instruction }
+      : null,
+  );
+  const complete = texts.length === extraction.actions.length && !texts.includes(null);
+  if (typeof situation_summary !== 'string' || !isStringList(missing_info) || !complete) {
+    return extraction;
+  }
+  return {
+    ...extraction,
+    localized: { situation_summary, missing_info },
+    actions: extraction.actions.map((action, index) => {
+      const localized = texts[index];
+      return localized ? { ...action, localized } : action;
+    }),
+  };
+}
+
+/**
  * Validates model text against the extraction contract.
  * @param text - raw model output
  * @returns the extraction, or null when it is malformed in any way
@@ -198,7 +252,7 @@ export function parseExtraction(text: string): Extraction | null {
   const patient = parsePatient(raw.patient);
   const actions = parseActions(raw.actions);
   if (patient === undefined || actions === undefined) return null;
-  return {
+  const extraction: Extraction = {
     pack: raw.pack,
     situation_summary: raw.situation_summary,
     severity: raw.severity,
@@ -209,6 +263,7 @@ export function parseExtraction(text: string): Extraction | null {
     missing_info: raw.missing_info,
     actions,
   };
+  return withLocalized(extraction, raw.localized);
 }
 
 /**

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildActionCards } from '../../src/actions/build-actions';
+import { buildActionPlan } from '../../src/actions/build-actions';
 import { buildErSummary } from '../../src/actions/er-summary';
+import { findConcepts, reflexTopics } from '../../src/domain/reflex/reflex';
 import { hospitalMapsLink, telLink } from '../../src/actions/links';
+import { uiText } from '../../src/i18n';
 import type { Extraction } from '../../src/domain/types';
 import { applyVerdicts, runRules } from '../../src/domain/verifier';
 import { makeExtraction } from './fixtures';
@@ -40,31 +42,36 @@ describe('buildErSummary', () => {
   });
 });
 
-describe('buildActionCards', () => {
-  it('puts Call 112 first', () => {
-    expect(buildActionCards(resultFor())[0]?.href).toBe('tel:112');
+const ui = uiText('en', false);
+const planFor = (overrides: Partial<Extraction> = {}) => buildActionPlan(resultFor(overrides), ui);
+const hrefs = (cards: { href?: string }[]) => cards.map((card) => card.href);
+
+describe('buildActionPlan', () => {
+  it('makes Call 112 the first step for high and critical severity', () => {
+    for (const severity of ['high', 'critical'] as const) {
+      const { steps, help } = planFor({ severity });
+      expect(steps[0]?.href).toBe('tel:112');
+      expect(hrefs(help)).toContain('tel:108');
+      expect(help.some((card) => card.href?.includes('google.com/maps'))).toBe(true);
+    }
   });
-  it('adds an ambulance card for high severity only', () => {
-    const high = buildActionCards(resultFor({ severity: 'high' }));
-    const low = buildActionCards(resultFor());
-    expect(high.some((c) => c.href === 'tel:108')).toBe(true);
-    expect(low.some((c) => c.href === 'tel:108')).toBe(false);
+  it('starts with the advice for low severity, and with Call 112 when there is no advice', () => {
+    expect(planFor().steps[0]?.title).toBe('Press');
+    expect(hrefs(planFor().help)).not.toContain('tel:108');
+    expect(planFor({ actions: [] }).steps[0]?.href).toBe('tel:112');
   });
-  it('maps navigate to a Maps link and share to a copy card', () => {
-    const cards = buildActionCards(
-      resultFor({
-        actions: [
-          { priority: 1, type: 'navigate', title: 'Go', instruction: 'Hospital.' },
-          { priority: 2, type: 'share', title: 'Share', instruction: 'Summary.' },
-        ],
-      }),
-    );
-    expect(cards.find((c) => c.kind === 'link')?.href).toContain('google.com/maps');
-    expect(cards.find((c) => c.kind === 'copy')?.copyText).toContain('EMERGENCY HANDOFF');
+  it('offers a hospital search when the model suggested going to one', () => {
+    const go = { priority: 1, type: 'navigate' as const, title: 'Go', instruction: 'Hospital.' };
+    const { help } = planFor({ actions: [go] });
+    expect(help.find((card) => card.kind === 'link')?.href).toContain('google.com/maps');
+  });
+  it('always offers the summary for the hospital', () => {
+    const copy = planFor().help.find((card) => card.kind === 'copy');
+    expect(copy?.copyText).toContain('EMERGENCY HANDOFF');
   });
   it('writes the Call 112 text itself, never from the model', () => {
     const call = { priority: 1, type: 'call' as const, title: 'X', instruction: 'Call 999.' };
-    const [card] = buildActionCards(resultFor({ actions: [call] }));
+    const [card] = planFor({ actions: [call] }).steps;
     expect(card?.detail).toBe('National emergency number. Say where you are and what happened.');
     expect(card?.status).toBeUndefined();
   });
@@ -80,19 +87,21 @@ describe('buildActionCards', () => {
       { id: 'a1', verdict: 'supported', ruleId: 'burns' },
       { id: 'a2', verdict: 'not_supported', ruleId: 'burns' },
     ]);
-    const cards = buildActionCards({
-      ...rules,
-      actions,
-      method: 'guidance',
-      reflex: [],
-      checkCompleted: true,
-    });
-    const burns = cards.filter((card) => card.ruleId === 'burns');
-    expect(burns).toHaveLength(1);
-    expect(burns[0]?.status).toBe('needs_human_check');
-    expect(burns[0]?.modelWordings.map((w) => w.conflicts)).toEqual([false, true]);
+    const { steps } = buildActionPlan(
+      { ...rules, actions, method: 'guidance', reflex: [], checkCompleted: true },
+      ui,
+    );
+    expect(steps).toHaveLength(1);
+    expect(steps[0]?.status).toBe('needs_human_check');
+    expect(steps[0]?.modelWordings.map((w) => w.conflicts)).toEqual([false, true]);
   });
-  it('always offers a copy-summary card', () => {
-    expect(buildActionCards(resultFor()).some((c) => c.kind === 'copy')).toBe(true);
+  it('adds what the AI missed: stated dangers before the AI steps, ruled-out ones after', () => {
+    const reflex = reflexTopics(findConcepts('saans nahi le raha, not unconscious'));
+    const { steps } = buildActionPlan({ ...resultFor(), reflex }, ui);
+    expect(steps.map((card) => card.title)).toEqual([
+      'Not breathing, no response',
+      'Press',
+      'Unconscious but breathing',
+    ]);
   });
 });

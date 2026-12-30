@@ -14,9 +14,10 @@ export function announce(region: HTMLElement, message: string): void {
 }
 
 /**
- * Moves keyboard focus to a container so the new content is read next.
+ * Moves keyboard focus to a container so the new content is read next. The caller
+ * decides where the page scrolls.
  * @param element - a container with tabindex="-1"
  */
 export function focusResults(element: HTMLElement): void {
-  element.focus();
+  element.focus({ preventScroll: true });
 }
