@@ -77,7 +77,7 @@ flowchart LR
    per session on the first model only, and a block (429/401/403) is remembered. The UI says "Web verified" only if grounding ran; otherwise
    "Checked against built-in guidance".
 
-A card says "Matches [document, page]" only when its rule's key point was confirmed in that document. Today
+A card says "Key point matches [document, page]" only when its rule's key point was confirmed in that document. Today
 that is burns, snakebite and CPR; the source note on the card says exactly which point was confirmed. The
 other rules show "From our built-in guidance. Source page not confirmed yet". The comparison used page
 summaries of the documents, so a person still has to re-open each page. Call, map and share cards use fixed
@@ -93,6 +93,9 @@ Devanagari. A match shows stored guidance under "You mentioned: ... If this is h
 
 - A match may only show guidance or raise severity. "No chest pain" can still show a card and escalate: that is
   the safe direction, and it is on purpose.
+- Chest compressions are the exception, because they can hurt someone who is breathing. "I can't breathe" or
+  "not breathing properly" shows Call 112, not compressions, unless the person is also said to be unconscious.
+- Not covered: poisoning, electric shock, drowning, fire, and animal or scorpion bites have no stored steps.
 - The phrase table in `tests/unit/reflex.test.ts` is a regression set of invented sentences. It is not an
   accuracy measurement.
 
@@ -126,7 +129,7 @@ the language choice.
   has no Hindi or Marathi voice.
 - **Efficiency:** one extraction call; one guidance check for all advice; images downscaled to 1600px
   JPEG 0.8; identical text input is cached; the mock code is not in the production bundle.
-- **Testing:** 279 unit tests, 95.95% line coverage (95.14% statements, 88.42% branches) across `src/` except
+- **Testing:** 302 unit tests, 96.04% line coverage (95.27% statements, 88.96% branches) across `src/` except
   `main.ts`, `firebase.ts`, `utils/image.ts` and `ai/mock.ts`. 23 Playwright tests cover the page, a fake
   microphone, both translation settings, and production builds offline with the headers from `firebase.json`.
   The threshold is 80% lines, enforced in `vite.config.ts`. Gemini is mocked in all of them. No
@@ -140,7 +143,7 @@ the language choice.
 
 Measured, not claimed:
 
-- Bundle now: JS 176.02 kB (55.36 kB gzip), CSS 11.19 kB (3.32 kB gzip), service worker 2.35 kB. That is
+- Bundle now: JS 177.59 kB (55.87 kB gzip), CSS 11.19 kB (3.32 kB gzip), service worker 2.35 kB. That is
   larger than before the redesign (JS 92.76 kB): it now holds three languages, the phrase list and more screens. The Firebase
   update alone added about 10 kB.
 - **Older results, from October, before this redesign:** Lighthouse (mobile, live URL) Performance 94,

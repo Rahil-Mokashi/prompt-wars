@@ -82,7 +82,7 @@ describe('renderResult', () => {
     const step = { title: 'Cool', instruction: 'Cool it.' };
     const { container } = render(checked(step, 'supported', 'burns'));
     expect(container.textContent).toContain(
-      '✔ Matches MoHFW Emergency Care Module for ASHA, p. 16',
+      '✔ Key point matches MoHFW Emergency Care Module for ASHA, p. 16',
     );
     const link = container.querySelector<HTMLAnchorElement>('.sources a');
     expect(link?.rel).toBe('noopener noreferrer');

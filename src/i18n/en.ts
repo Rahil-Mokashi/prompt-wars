@@ -86,7 +86,7 @@ export const safety: SafetyText = {
   safeFallback: 'We could not safely understand this input. Call 112 now if this is an emergency.',
   reflexKept: 'The stored first steps for your words stay below.',
   offline: 'Offline: the AI check is unavailable. Phone calls may still work.',
-  matches: 'Matches',
+  matches: 'Key point matches',
   guidanceOnly: 'From our built-in guidance. Source page not confirmed yet',
   unchecked: 'Not checked',
   needsCheck: 'Needs human check',

@@ -94,7 +94,7 @@ describe('normalize', () => {
 const PHRASES: Record<LexiconForm, [string, Concept][]> = {
   en: [
     ["He's not breathing", 'not-breathing'],
-    ['my sister cannot breathe', 'not-breathing'],
+    ['my sister cannot breathe', 'breathing-difficulty'],
     ['She is choking on a peanut', 'choking'],
     ['Grandfather is unconscious', 'unconscious'],
     ["the cut won't stop bleeding", 'severe-bleeding'],
@@ -227,6 +227,53 @@ describe('findConcepts', () => {
     const topics = reflexTopics(findConcepts('Severe bleeding, still bleeding, chest pain'));
     expect(topics.map((topic) => topic.ruleId)).toEqual(['bleeding']);
   });
+});
+
+describe('chest compressions are not offered for someone who is breathing', () => {
+  const rules = (text: string): string[] =>
+    reflexTopics(findConcepts(text)).map((topic) => topic.ruleId);
+
+  it.each([
+    "I can't breathe, my asthma is bad",
+    'she is not breathing properly',
+    'he is not awake but breathing',
+    'he is not bleeding and is breathing',
+    'saans hai par hosh nahi',
+    'mujhe saans nahi aa rahi',
+    'saans nahi le pa raha',
+    'saans ruk ruk ke aa rahi hai',
+    'सांस नहीं ले पा रहा',
+    'मुझे सांस नहीं आ रही',
+    'मला श्वास घेता येत नाही',
+    'श्वास आहे पण शुद्ध नाही',
+  ])('"%s"', (text) => {
+    expect(rules(text)).not.toContain('not-breathing');
+    // Still a red flag, or an unconscious person: either way 112 is the first step.
+    const low = makeExtraction({ severity: 'low', situation_summary: '', key_facts: [] });
+    if (text !== 'he is not bleeding and is breathing')
+      expect(runRules(low, text).extraction.severity).toBe('high');
+  });
+
+  it.each([
+    'he is not breathing',
+    'he does not seem to be breathing',
+    'not awake or breathing',
+    'unconscious and gasping',
+    'he is unconscious and cannot breathe',
+    'choked, now unconscious and not breathing',
+    'saans aur nabz nahi chal rahi',
+    'पिताजी बेहोश हैं और सांस नहीं चल रही',
+    'बाबांचा श्वास चालत नाही',
+  ])('they come first for "%s"', (text) => {
+    expect(rules(text)[0]).toBe('not-breathing');
+  });
+
+  it.each(['choking on a grape and cannot breathe', 'saans nahi le raha, gale me kuch atak gaya'])(
+    'choking comes first for "%s"',
+    (text) => {
+      expect(rules(text)[0]).toBe('choking');
+    },
+  );
 });
 
 describe('escalation from the person’s own words', () => {

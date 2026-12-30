@@ -92,7 +92,7 @@ advance, so it is never given a match badge and the English original stays one t
 | `safety.safeFallback` | We could not safely understand this input. Call 112 now if this is an emergency. | हम यह जानकारी ठीक से समझ नहीं पाए। अगर यह आपातकाल है, तो अभी 112 पर कॉल करें। | ही माहिती आम्हाला नीट समजली नाही. आपत्कालीन परिस्थिती असेल तर आत्ता 112 वर कॉल करा. |
 | `safety.reflexKept` | The stored first steps for your words stay below. | आपके शब्दों के लिए पहले से रखे कदम नीचे बने रहेंगे। | तुमच्या शब्दांसाठी साठवलेली पावले खाली तशीच राहतील. |
 | `safety.offline` | Offline: the AI check is unavailable. Phone calls may still work. | इंटरनेट नहीं है: AI जाँच उपलब्ध नहीं है। फ़ोन कॉल फिर भी लग सकती है। | इंटरनेट नाही: AI तपासणी उपलब्ध नाही. फोन कॉल तरीही लागू शकतो. |
-| `safety.matches` | Matches | इससे मेल खाता है: | याच्याशी जुळते: |
+| `safety.matches` | Key point matches | मुख्य बात इससे मेल खाती है: | मुख्य मुद्दा याच्याशी जुळतो: |
 | `safety.guidanceOnly` | From our built-in guidance. Source page not confirmed yet | हमारे अपने निर्देशों से। स्रोत का पन्ना अभी पक्का नहीं किया गया | आमच्या साठवलेल्या सूचनांमधून. स्रोताचे पान अजून निश्चित केलेले नाही |
 | `safety.unchecked` | Not checked | जाँचा नहीं गया | तपासलेले नाही |
 | `safety.needsCheck` | Needs human check | किसी जानकार से पूछना ज़रूरी | जाणकार व्यक्तीला विचारणे गरजेचे |

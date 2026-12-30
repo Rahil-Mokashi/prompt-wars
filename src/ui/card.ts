@@ -37,7 +37,7 @@ export function sourceLinks(card: ActionCard, ui: UiText): HTMLElement | null {
 }
 
 /**
- * The status label of a card. Only a rule confirmed in an official document says "Matches",
+ * The status label of a card. Only a rule confirmed in an official document says "Key point matches",
  * and it names that document; there is no bare "Verified".
  * @param card - the action card
  * @param ui - current text pack

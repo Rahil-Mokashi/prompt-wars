@@ -2,7 +2,7 @@ import type { Source } from './types';
 
 /**
  * Whether the key point of a rule was confirmed in the cited document.
- * `pending` rules are still shown, but can never produce a "Matches ..." badge.
+ * `pending` rules are still shown, but can never produce a "Key point matches ..." badge.
  */
 export type SourceStatus = 'confirmed' | 'pending';
 
