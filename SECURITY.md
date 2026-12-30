@@ -13,6 +13,8 @@ Measures implemented in this repository:
   falls back to a safe "Call 112 now" result.
 - **Prompt-injection guard** (`src/ai/prompts.ts`): user content is wrapped in delimiters and the
   system instructions state it is data, never instructions.
+- **Model text is untrusted in the second call too.** Action text is JSON-encoded inside the same delimiters, and
+  verdicts are matched by ids the app assigns. Call, map and copy cards use fixed app text.
 - **Escalate-only verification** (`src/domain/risk-flags.ts`, `src/domain/verifier.ts`): rules can raise
   severity or add safety actions, never lower or remove them.
 - **Security headers** in `firebase.json`: Content-Security-Policy, Permissions-Policy,
@@ -21,6 +23,10 @@ Measures implemented in this repository:
 - **CI hardening:** the workflow has read-only `contents` permission, cancels superseded runs and has 10-minute job timeouts.
 - **Client-side throttle:** one request in flight at a time.
 - **No personal data in logs.**
+- **Nothing personal is stored.** Local storage holds only the language choice. Recordings stay in memory until
+  the page closes or the person deletes them; they are sent to Gemini only when the person asks for steps.
+- **Service worker** (`build/sw.js`) caches only the files of the current build. It never handles requests to
+  other origins, and a test inspects the cache. `sw.js` is served with `no-cache`.
 
 Not implemented: replay protection with limited-use App Check tokens.
 

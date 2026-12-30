@@ -1,5 +1,8 @@
 # Lighthouse (measured)
 
+> This run was made before the redesign, the added languages and the service worker. It does not describe the
+> current page. Run it again after the next deploy.
+
 One run of Lighthouse 12.8.2 on 2026-10-23 against https://promptwars-rahil.web.app,
 mobile form factor, default throttling, headless Chrome.
 
