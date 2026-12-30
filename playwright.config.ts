@@ -31,6 +31,11 @@ export default defineConfig({
       testMatch: 'translated.spec.ts',
       use: { baseURL: `http://localhost:${translatedPort}` },
     },
+    {
+      // Real production builds, served with the headers from firebase.json.
+      name: 'production',
+      testMatch: 'offline.spec.ts',
+    },
   ],
   webServer: [
     server(port, { VITE_SHOW_TRANSLATED_GUIDANCE: 'false' }),

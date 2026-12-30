@@ -25,8 +25,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['eslint.config.js'],
+    files: ['eslint.config.js', 'build/sw.js'],
     ...tseslint.configs.disableTypeChecked,
+  },
+  {
+    files: ['build/sw.js'],
+    languageOptions: { globals: globals.serviceworker },
   },
   {
     files: ['tests/**/*.ts'],

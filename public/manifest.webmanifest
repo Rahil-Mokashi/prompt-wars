@@ -1,0 +1,20 @@
+{
+  "name": "Sankat Setu: emergency bridge for India",
+  "short_name": "Sankat Setu",
+  "description": "First steps in an emergency, also without a signal. Always call 112.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b4a52",
+  "theme_color": "#0b4a52",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    {
+      "src": "/icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

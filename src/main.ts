@@ -4,6 +4,7 @@ import { buildSmsMessage, smsLink } from './actions/links';
 import { extract } from './ai/extract';
 import { AllModelsFailedError } from './ai/model-fallback';
 import { verify } from './ai/verify';
+import { registerServiceWorker } from './app/offline';
 import { alertSomeone, copyToClipboard } from './app/alert';
 import { isCacheable, runPipeline, STAGES, type PipelineDeps } from './app/pipeline';
 import { ResultCache } from './app/result-cache';
@@ -45,6 +46,7 @@ const errorRegion = byId('error', HTMLElement);
 const results = byId('results', HTMLElement);
 const reflex = byId('reflex', HTMLElement);
 const topics = byId('topics', HTMLElement);
+const offlineNote = byId('offline-note', HTMLElement);
 const langNote = byId('lang-note', HTMLElement);
 const smsAnchor = byId('sms-link', HTMLAnchorElement);
 const trustBtn = byId('trust-btn', HTMLButtonElement);
@@ -180,6 +182,11 @@ function showFailure(caught: unknown): void {
   bridge.failActive();
 }
 
+/** With no network the AI is not tried; stored guidance for the text, or the topic list, remains. */
+function showOffline(): void {
+  showError(reflex.hidden ? ui.safety.offline : `${ui.safety.offline} ${ui.safety.reflexKept}`);
+}
+
 function showCached(analysis: Analysis): void {
   for (const stage of STAGES) bridge.set(stage, 'done');
   show(analysis);
@@ -214,6 +221,10 @@ async function analyse(): Promise<void> {
   results.replaceChildren();
   bridge.reset();
   updateReflex();
+  if (!navigator.onLine) {
+    showOffline();
+    return;
+  }
   setBusy(true);
   announce(statusRegion, ui.labels.analysing);
   try {
@@ -283,4 +294,12 @@ sampleBtn.addEventListener('click', () => {
   void analyse();
 });
 
+const showConnection = (): void => {
+  offlineNote.hidden = navigator.onLine;
+};
+window.addEventListener('online', showConnection);
+window.addEventListener('offline', showConnection);
+
 applyLanguage(ui.lang);
+showConnection();
+registerServiceWorker(import.meta.env.PROD);

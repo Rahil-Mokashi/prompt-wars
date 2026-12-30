@@ -241,6 +241,11 @@ h2 {
   font-size: 0.95rem;
 }
 
+.offline {
+  font-weight: 650;
+  border: 2px solid var(--warn);
+}
+
 .meta,
 .sources {
   color: var(--muted);

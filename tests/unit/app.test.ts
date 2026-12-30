@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { registerServiceWorker } from '../../src/app/offline';
 import { alertSomeone, copyToClipboard, type AlertNavigator } from '../../src/app/alert';
 import { isCacheable, runPipeline, type PipelineDeps } from '../../src/app/pipeline';
 import { ResultCache } from '../../src/app/result-cache';
@@ -146,5 +147,19 @@ describe('alertSomeone', () => {
     const nav = makeNav({ clipboard: { writeText: () => Promise.reject(new Error('denied')) } });
     expect(await alertSomeone('hi', nav)).toBe('failed');
     expect(await copyToClipboard(nav, 'x')).toBe(false);
+  });
+});
+
+describe('registerServiceWorker', () => {
+  afterEach(() => Reflect.deleteProperty(navigator, 'serviceWorker'));
+
+  it('registers in production only, and ignores a failure', () => {
+    registerServiceWorker(true); // jsdom has no service workers: nothing happens
+    const register = vi.fn(() => Promise.reject(new Error('blocked')));
+    Object.defineProperty(navigator, 'serviceWorker', { value: { register }, configurable: true });
+    registerServiceWorker(false);
+    expect(register).not.toHaveBeenCalled();
+    registerServiceWorker(true);
+    expect(register).toHaveBeenCalledWith('/sw.js');
   });
 });

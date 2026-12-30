@@ -9,6 +9,8 @@
       name="description"
       content="Sankat Setu turns messy emergency input into prioritised first steps you can tap, and shows what was checked."
     />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Sankat Setu: emergency bridge for India</title>
   </head>
@@ -33,6 +35,9 @@
     </header>
 
     <main id="main" tabindex="-1">
+      <p id="offline-note" class="note offline" data-safety="offline" role="status" hidden>
+        Offline: the AI check is unavailable. Phone calls may still work.
+      </p>
       <p id="lang-note" class="note" hidden></p>
       <form id="input-form" novalidate>
         <p class="tagline" data-label="tagline">
